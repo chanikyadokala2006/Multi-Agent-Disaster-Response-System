@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-29T10:20:10+00:00",
-  "commit": "8ab5ca3",
+  "started_utc": "2026-12-29T10:22:29+00:00",
+  "commit": "aa7a4c1",
   "database": "sqlite",
   "python": "3.13.18",
   "roads": "OpenStreetMap",
@@ -74,23 +74,23 @@
     {
       "check": "95% of ordinary requests finished in under 2 seconds",
       "passed": true,
-      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3660, 'errors': 0, 'median_ms': 3.7, 'p95_ms': 26.9, 'max_ms': 184.7}"
+      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3625, 'errors': 0, 'median_ms': 4.0, 'p95_ms': 33.4, 'max_ms': 215.3}"
     }
   ],
-  "sos_reply_ms": 4.7,
+  "sos_reply_ms": 5.0,
   "sos_to_recommendation_ms": {
-    "median": 71.8,
-    "max": 178.3
+    "median": 68.8,
+    "max": 184.0
   },
   "sos_plans_replaced_by_replanning": 58,
   "load_test": {
     "clients": 20,
     "seconds": 20,
-    "requests": 3660,
+    "requests": 3625,
     "errors": 0,
-    "median_ms": 3.7,
-    "p95_ms": 26.9,
-    "max_ms": 184.7
+    "median_ms": 4.0,
+    "p95_ms": 33.4,
+    "max_ms": 215.3
   },
   "timeline": [
     {
@@ -399,79 +399,79 @@
   ],
   "audit_for_live_sos": [
     {
-      "time": "2026-12-29T10:20:15.813986",
+      "time": "2026-12-29T10:22:35.595727",
       "user_id": 3,
       "action": "SOS_SUBMITTED",
       "details": "{\"sos_request_id\": 6, \"type\": \"TRAPPED\", \"severity\": \"HIGH\"}"
     },
     {
-      "time": "2026-12-29T10:20:15.874361",
+      "time": "2026-12-29T10:22:35.661408",
       "user_id": null,
       "action": "RECOMMENDATION_CREATED",
       "details": "{\"recommendation_id\": 57, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:17.935845",
+      "time": "2026-12-29T10:22:37.728523",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 72, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [57], \"reason\": \"Water rises: 2.6 m, radius 2.8 km\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:22.722391",
+      "time": "2026-12-29T10:22:42.536478",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 114, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [72], \"reason\": \"SOS 2 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:22.797850",
+      "time": "2026-12-29T10:22:42.611112",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 149, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [114], \"reason\": \"Recommendation 124 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:22.923613",
+      "time": "2026-12-29T10:22:42.736432",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 181, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [149], \"reason\": \"SOS 3 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:22.991021",
+      "time": "2026-12-29T10:22:42.803515",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 213, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [181], \"reason\": \"Recommendation 186 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:23.050272",
+      "time": "2026-12-29T10:22:42.866980",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 238, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [213], \"reason\": \"SOS 5 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:23.110821",
+      "time": "2026-12-29T10:22:42.927488",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 263, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [238], \"reason\": \"Recommendation 253 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:23.167260",
+      "time": "2026-12-29T10:22:42.981936",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 283, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [263], \"reason\": \"SOS 7 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:20:23.210603",
+      "time": "2026-12-29T10:22:43.024476",
       "user_id": 1,
       "action": "RECOMMENDATION_APPROVED",
       "details": "{\"recommendation_id\": 283, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
     },
     {
-      "time": "2026-12-29T10:20:23.210941",
+      "time": "2026-12-29T10:22:43.024864",
       "user_id": 1,
       "action": "ALERT_ISSUED",
       "details": "{\"alert_id\": 11, \"recommendation_id\": 283}"
     },
     {
-      "time": "2026-12-29T10:20:23.308038",
+      "time": "2026-12-29T10:22:43.121085",
       "user_id": 1,
       "action": "SOS_RESOLVED",
       "details": "{\"sos_request_id\": 6}"

@@ -1,6 +1,6 @@
 # Flood scenario test results
 
-Run 2026-12-29T10:20:10+00:00 UTC, commit 8ab5ca3, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
+Run 2026-12-29T10:22:29+00:00 UTC, commit aa7a4c1, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
 
 The places, people and events are simulated. A script played the official's part.
 
@@ -21,14 +21,14 @@ The places, people and events are simulated. A script played the official's part
 | A second decision on the same recommendation was refused | Pass | HTTP 409 |
 | The citizen had no alert before approval and one after | Pass |  |
 | The official's page received live updates | Pass | {'everything': 44, 'sos': 11, 'recommendations': 11} |
-| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3660, 'errors': 0, 'median_ms': 3.7, 'p95_ms': 26.9, 'max_ms': 184.7} |
+| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3625, 'errors': 0, 'median_ms': 4.0, 'p95_ms': 33.4, 'max_ms': 215.3} |
 
 ## Timing
 
-- Reply to the citizen after sending an SOS: 4.7 ms (one request)
-- SOS saved to first recommendation: median 71.8 ms, longest 178.3 ms
+- Reply to the citizen after sending an SOS: 5.0 ms (one request)
+- SOS saved to first recommendation: median 68.8 ms, longest 184.0 ms
 - Plans replaced because conditions changed: 58
-- Load test: 20 users, 20 s, 3660 read requests, 0 errors, median 3.7 ms, 95th percentile 26.9 ms, longest 184.7 ms
+- Load test: 20 users, 20 s, 3625 read requests, 0 errors, median 4.0 ms, 95th percentile 33.4 ms, longest 215.3 ms
 
 The server and the test ran on the same machine, so network delay is not included. The agents are rule-based, so there is no language model delay either.
 
@@ -98,16 +98,16 @@ The server and the test ran on the same machine, so network delay is not include
 
 | Time (UTC) | User | Action |
 |---|---|---|
-| 10:20:15.813 | 3 | SOS_SUBMITTED |
-| 10:20:15.874 | system | RECOMMENDATION_CREATED |
-| 10:20:17.935 | system | RECOMMENDATION_REPLACED |
-| 10:20:22.722 | system | RECOMMENDATION_REPLACED |
-| 10:20:22.797 | system | RECOMMENDATION_REPLACED |
-| 10:20:22.923 | system | RECOMMENDATION_REPLACED |
-| 10:20:22.991 | system | RECOMMENDATION_REPLACED |
-| 10:20:23.050 | system | RECOMMENDATION_REPLACED |
-| 10:20:23.110 | system | RECOMMENDATION_REPLACED |
-| 10:20:23.167 | system | RECOMMENDATION_REPLACED |
-| 10:20:23.210 | 1 | RECOMMENDATION_APPROVED |
-| 10:20:23.210 | 1 | ALERT_ISSUED |
-| 10:20:23.308 | 1 | SOS_RESOLVED |
+| 10:22:35.595 | 3 | SOS_SUBMITTED |
+| 10:22:35.661 | system | RECOMMENDATION_CREATED |
+| 10:22:37.728 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.536 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.611 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.736 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.803 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.866 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.927 | system | RECOMMENDATION_REPLACED |
+| 10:22:42.981 | system | RECOMMENDATION_REPLACED |
+| 10:22:43.024 | 1 | RECOMMENDATION_APPROVED |
+| 10:22:43.024 | 1 | ALERT_ISSUED |
+| 10:22:43.121 | 1 | SOS_RESOLVED |
