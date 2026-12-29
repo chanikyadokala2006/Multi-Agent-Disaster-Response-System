@@ -12,7 +12,9 @@ You need these three free programs. Install the normal version of each.
 | [Python 3.13](https://www.python.org/downloads/) (3.11 or newer works) | Runs the app. On Windows, tick **Add python.exe to PATH** if the installer shows it |
 | [Node.js](https://nodejs.org/) (LTS version) | Builds the website |
 
-On a Mac older than macOS 13.5, the newest Node.js may not install. Ask a teammate for the zip, which has the website already built, or work on the Python code only.
+**On macOS 11, 12 or early 13**, the newest Node.js does not run. Install [Node.js 22](https://nodejs.org/en/download/archive/v22.22.0) instead.
+
+**Git on a Mac:** open Terminal and run `git --version`. If Git is missing, the Mac offers to install it.
 
 ### Windows
 
