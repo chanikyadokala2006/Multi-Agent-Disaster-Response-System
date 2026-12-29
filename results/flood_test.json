@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-29T10:02:09+00:00",
-  "commit": "cb21662",
+  "started_utc": "2026-12-29T10:06:37+00:00",
+  "commit": "ce2845c",
   "database": "sqlite",
   "python": "3.13.18",
   "machine": "Linux x86_64, 4 cores",
@@ -63,23 +63,23 @@
     {
       "check": "95% of ordinary requests finished in under 2 seconds",
       "passed": true,
-      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3632, 'errors': 0, 'median_ms': 4.7, 'p95_ms': 28.7, 'max_ms': 193.8}"
+      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3765, 'errors': 0, 'median_ms': 3.3, 'p95_ms': 13.4, 'max_ms': 110.0}"
     }
   ],
-  "sos_reply_ms": 4.4,
+  "sos_reply_ms": 4.7,
   "sos_to_recommendation_ms": {
-    "median": 23.9,
-    "max": 31.7
+    "median": 24.6,
+    "max": 34.7
   },
   "sos_plans_replaced_by_replanning": 47,
   "load_test": {
     "clients": 20,
     "seconds": 20,
-    "requests": 3632,
+    "requests": 3765,
     "errors": 0,
-    "median_ms": 4.7,
-    "p95_ms": 28.7,
-    "max_ms": 193.8
+    "median_ms": 3.3,
+    "p95_ms": 13.4,
+    "max_ms": 110.0
   },
   "timeline": [
     {
@@ -361,31 +361,31 @@
   ],
   "audit_for_live_sos": [
     {
-      "time": "2026-12-29T10:02:15.036544",
+      "time": "2026-12-29T10:06:42.241213",
       "user_id": 3,
       "action": "SOS_SUBMITTED",
       "details": "{\"sos_request_id\": 6, \"type\": \"TRAPPED\", \"severity\": \"HIGH\"}"
     },
     {
-      "time": "2026-12-29T10:02:15.070088",
+      "time": "2026-12-29T10:06:42.277554",
       "user_id": null,
       "action": "RECOMMENDATION_CREATED",
       "details": "{\"recommendation_id\": 47, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:02:15.089944",
+      "time": "2026-12-29T10:06:42.293419",
       "user_id": 1,
       "action": "RECOMMENDATION_APPROVED",
       "details": "{\"recommendation_id\": 47, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
     },
     {
-      "time": "2026-12-29T10:02:15.090281",
+      "time": "2026-12-29T10:06:42.293761",
       "user_id": 1,
       "action": "ALERT_ISSUED",
       "details": "{\"alert_id\": 3, \"recommendation_id\": 47}"
     },
     {
-      "time": "2026-12-29T10:02:20.284571",
+      "time": "2026-12-29T10:06:47.467976",
       "user_id": 1,
       "action": "SOS_RESOLVED",
       "details": "{\"sos_request_id\": 6}"

@@ -1,0 +1,16 @@
+Run 2026-12-29T10:07:18Z, commit ce2845c, Vitest
+
+> disaster-response-frontend@2.0.0 test
+> vitest run
+
+
+ RUN  v2.1.9 /home/user/work/frontend
+
+ ✓ src/logic.test.ts (6 tests) 4ms
+ ✓ src/components/RecommendationCard.test.tsx (2 tests) 123ms
+
+ Test Files  2 passed (2)
+      Tests  8 passed (8)
+   Start at  10:07:18
+   Duration  958ms (transform 141ms, setup 0ms, collect 230ms, tests 126ms, environment 667ms, prepare 133ms)
+
