@@ -153,7 +153,9 @@ class AssessmentAgent(Agent):
                  "flood radius": min(25, round(d["radius_km"] * 8)),
                  "open SOS requests": min(20, len(open_sos) * 2),
                  "critical SOS requests": min(15, critical * 5)}
-        score = sum(parts.values())
+        if state.get("rain_24h_mm") is not None and not d["simulated"]:  # real weather never changes a simulation
+            parts["rain forecast"] = min(10, round(state["rain_24h_mm"] / 10))
+        score = min(100, sum(parts.values()))
         flooded = [r["name"] for r in state["hospitals"] + state["shelters"] if in_flood(pos(r), state["zones"])]
         return {"score": score, "severity": level_for(score), "score_parts": parts,
                 "current_severity": d["severity"], "flooded_facilities": flooded, "gaps": []}
@@ -165,7 +167,7 @@ class NewsAgent(Agent):
     It never returns VERIFIED or FALSE: only a government user can set those (Chapter 3.10).
     """
     name = "NewsAgent"
-    OFFICIAL_SOURCES = {"district control room", "state disaster authority"}
+    OFFICIAL_SOURCES = {"district control room", "state disaster authority", "gdacs.org"}
 
     def process(self, state):
         text, checks, conflicts = state["news"]["content"], [], []

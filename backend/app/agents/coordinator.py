@@ -9,6 +9,7 @@ from app.agents.specialists import ALL_AGENTS, Agent
 log = logging.getLogger(__name__)
 
 ROUTES = {"SOS_RESPONSE": ["RescueAgent", "MedicalAgent", "EvacuationAgent", "ResourceAgent"],
+          "REDIRECT": ["MedicalAgent", "EvacuationAgent"],
           "DISASTER_ASSESSMENT": ["AssessmentAgent"],
           "REALLOCATION": ["ResourceAgent"],
           "NEWS_CHECK": ["NewsAgent"]}

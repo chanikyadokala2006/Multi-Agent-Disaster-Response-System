@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-29T10:06:37+00:00",
-  "commit": "ce2845c",
+  "started_utc": "2026-12-29T10:13:48+00:00",
+  "commit": "05fab86",
   "database": "sqlite",
   "python": "3.13.18",
   "machine": "Linux x86_64, 4 cores",
@@ -23,7 +23,7 @@
     {
       "check": "Every alert has an approved recommendation and a named official",
       "passed": true,
-      "detail": "11 alerts"
+      "detail": "12 alerts"
     },
     {
       "check": "Rejected recommendations produced no alert",
@@ -33,12 +33,17 @@
     {
       "check": "Every decision and alert is in the audit trail",
       "passed": true,
-      "detail": "122 entries"
+      "detail": "128 entries"
     },
     {
       "check": "Nobody was sent to a flooded hospital or shelter",
       "passed": true,
       "detail": ""
+    },
+    {
+      "check": "No open response still points to a place that flooded later",
+      "passed": true,
+      "detail": "1 redirects approved"
     },
     {
       "check": "No shelter over capacity, no negative stock",
@@ -58,28 +63,28 @@
     {
       "check": "The official's page received live updates",
       "passed": true,
-      "detail": "{'everything': 42, 'sos': 11, 'recommendations': 11}"
+      "detail": "{'everything': 43, 'sos': 11, 'recommendations': 11}"
     },
     {
       "check": "95% of ordinary requests finished in under 2 seconds",
       "passed": true,
-      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3765, 'errors': 0, 'median_ms': 3.3, 'p95_ms': 13.4, 'max_ms': 110.0}"
+      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3665, 'errors': 0, 'median_ms': 3.7, 'p95_ms': 31.2, 'max_ms': 163.9}"
     }
   ],
-  "sos_reply_ms": 4.7,
+  "sos_reply_ms": 4.6,
   "sos_to_recommendation_ms": {
-    "median": 24.6,
-    "max": 34.7
+    "median": 17.0,
+    "max": 31.6
   },
-  "sos_plans_replaced_by_replanning": 47,
+  "sos_plans_replaced_by_replanning": 50,
   "load_test": {
     "clients": 20,
     "seconds": 20,
-    "requests": 3765,
+    "requests": 3665,
     "errors": 0,
-    "median_ms": 3.3,
-    "p95_ms": 13.4,
-    "max_ms": 110.0
+    "median_ms": 3.7,
+    "p95_ms": 31.2,
+    "max_ms": 163.9
   },
   "timeline": [
     {
@@ -221,6 +226,19 @@
     },
     {
       "recommendation": 82,
+      "kind": "REDIRECT",
+      "sos": 2,
+      "approved": true,
+      "http": 200,
+      "priority": null,
+      "sent_to": [
+        "Hilltop Hospital"
+      ],
+      "flooded_target": false,
+      "minute_order": 6
+    },
+    {
+      "recommendation": 85,
       "kind": "DISASTER_ASSESSMENT",
       "sos": null,
       "approved": true,
@@ -228,10 +246,10 @@
       "priority": null,
       "sent_to": [],
       "flooded_target": false,
-      "minute_order": 6
+      "minute_order": 7
     },
     {
-      "recommendation": 104,
+      "recommendation": 112,
       "kind": "SOS_RESPONSE",
       "sos": 8,
       "approved": true,
@@ -242,10 +260,10 @@
         "College Campus"
       ],
       "flooded_target": false,
-      "minute_order": 7
+      "minute_order": 8
     },
     {
-      "recommendation": 144,
+      "recommendation": 152,
       "kind": "SOS_RESPONSE",
       "sos": 7,
       "approved": true,
@@ -255,10 +273,10 @@
         "Hilltop Hospital"
       ],
       "flooded_target": false,
-      "minute_order": 8
+      "minute_order": 9
     },
     {
-      "recommendation": 196,
+      "recommendation": 214,
       "kind": "SOS_RESPONSE",
       "sos": 11,
       "approved": true,
@@ -268,10 +286,10 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 9
+      "minute_order": 10
     },
     {
-      "recommendation": 226,
+      "recommendation": 244,
       "kind": "SOS_RESPONSE",
       "sos": 5,
       "approved": true,
@@ -281,10 +299,10 @@
         "College Campus"
       ],
       "flooded_target": false,
-      "minute_order": 10
+      "minute_order": 11
     },
     {
-      "recommendation": 241,
+      "recommendation": 259,
       "kind": "REALLOCATION",
       "sos": null,
       "approved": true,
@@ -292,10 +310,10 @@
       "priority": null,
       "sent_to": [],
       "flooded_target": false,
-      "minute_order": 11
+      "minute_order": 12
     },
     {
-      "recommendation": 268,
+      "recommendation": 286,
       "kind": "SOS_RESPONSE",
       "sos": 10,
       "approved": true,
@@ -306,10 +324,10 @@
         "College Campus"
       ],
       "flooded_target": false,
-      "minute_order": 12
+      "minute_order": 13
     },
     {
-      "recommendation": 288,
+      "recommendation": 306,
       "kind": "SOS_RESPONSE",
       "sos": 9,
       "approved": true,
@@ -319,10 +337,10 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 13
+      "minute_order": 14
     },
     {
-      "recommendation": 293,
+      "recommendation": 311,
       "kind": "REALLOCATION",
       "sos": null,
       "approved": true,
@@ -330,10 +348,10 @@
       "priority": null,
       "sent_to": [],
       "flooded_target": false,
-      "minute_order": 14
+      "minute_order": 15
     },
     {
-      "recommendation": 300,
+      "recommendation": 318,
       "kind": "SOS_RESPONSE",
       "sos": 1,
       "approved": true,
@@ -343,49 +361,50 @@
         "College Campus"
       ],
       "flooded_target": false,
-      "minute_order": 15
+      "minute_order": 16
     }
   ],
   "alerts": [
-    "Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at College Campus, 6.32 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #2. Boat Team 1 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital. 1 place(s) held at Town Hall, 4.35 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #6. Boat Team 3 has been sent to you. 3 place(s) held at Town Hall, 5.66 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at College Campus, 7.43 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #2. Boat Team 1 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital. 1 place(s) held at Town Hall, 3.24 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #6. Boat Team 3 has been sent to you. 3 place(s) held at Town Hall, 6.77 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official change to your SOS #2. Do not go to Riverside Hospital, it is now in the flood zone. A bed is reserved at Hilltop Hospital instead.",
     "Official flood alert: severity is now HIGH. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.",
-    "Official response to your SOS #8. Boat Team 1 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 5.42 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #8. Boat Team 1 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 6.53 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
     "Official response to your SOS #7. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Hilltop Hospital.",
-    "Official response to your SOS #11. Boat Team 3 has been sent to you. 2 place(s) held at Sports Stadium, 7.57 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #5. Boat Team 2 has been sent to you. 9 place(s) held at College Campus, 7.76 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #10. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 1 place(s) held at College Campus, 7.76 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #9. Boat Team 1 has been sent to you. 12 place(s) held at Sports Stadium, 8.45 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #1. Boat Team 1 has been sent to you. 4 place(s) held at College Campus, 5.51 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own."
+    "Official response to your SOS #11. Boat Team 3 has been sent to you. 2 place(s) held at Sports Stadium, 6.46 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #5. Boat Team 2 has been sent to you. 9 place(s) held at College Campus, 8.87 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #10. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 1 place(s) held at College Campus, 6.65 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #9. Boat Team 1 has been sent to you. 12 place(s) held at Sports Stadium, 7.34 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #1. Boat Team 1 has been sent to you. 4 place(s) held at College Campus, 6.62 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own."
   ],
   "audit_for_live_sos": [
     {
-      "time": "2026-12-29T10:06:42.241213",
+      "time": "2026-12-29T10:13:53.781569",
       "user_id": 3,
       "action": "SOS_SUBMITTED",
       "details": "{\"sos_request_id\": 6, \"type\": \"TRAPPED\", \"severity\": \"HIGH\"}"
     },
     {
-      "time": "2026-12-29T10:06:42.277554",
+      "time": "2026-12-29T10:13:53.813836",
       "user_id": null,
       "action": "RECOMMENDATION_CREATED",
       "details": "{\"recommendation_id\": 47, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T10:06:42.293419",
+      "time": "2026-12-29T10:13:53.842890",
       "user_id": 1,
       "action": "RECOMMENDATION_APPROVED",
       "details": "{\"recommendation_id\": 47, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
     },
     {
-      "time": "2026-12-29T10:06:42.293761",
+      "time": "2026-12-29T10:13:53.843263",
       "user_id": 1,
       "action": "ALERT_ISSUED",
       "details": "{\"alert_id\": 3, \"recommendation_id\": 47}"
     },
     {
-      "time": "2026-12-29T10:06:47.467976",
+      "time": "2026-12-29T10:13:59.681127",
       "user_id": 1,
       "action": "SOS_RESOLVED",
       "details": "{\"sos_request_id\": 6}"

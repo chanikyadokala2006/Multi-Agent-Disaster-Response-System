@@ -1,11 +1,12 @@
 """Tables from the Chapter 4 ER diagram.
 
 Columns or tables marked "GUESS" are not in the ER diagram; the prototype needed them.
-Locations are plain lat/lon numbers instead of PostGIS geometry (GUESS).
+Locations are lat/lon numbers. On PostgreSQL, migration 0003 also adds a PostGIS `location`
+column that the database keeps in step with them.
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -73,6 +74,7 @@ class SOSRequest(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     people: Mapped[int] = mapped_column(default=1)                     # GUESS: needed for shelter space
     note: Mapped[str] = mapped_column(String(500), default="")         # GUESS
+    anonymised: Mapped[bool] = mapped_column(default=False, server_default=false())  # GUESS: see services/privacy.py
 
 
 class Hospital(Base):
@@ -122,6 +124,15 @@ class NewsReport(Base):
     verification_status: Mapped[str] = mapped_column(String(20), default="PENDING")
     reasons: Mapped[str] = mapped_column(Text, default="")  # GUESS: shows why the agent chose it
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    url: Mapped[str | None] = mapped_column(String(500), unique=True, index=True)  # GUESS: set for outside news only
+
+
+class WeatherReading(Base):  # GUESS: keeps the last known forecast if the weather service fails
+    __tablename__ = "weather_readings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rain_24h_mm: Mapped[float]
+    source: Mapped[str] = mapped_column(String(100))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Recommendation(Base):
@@ -136,7 +147,7 @@ class Recommendation(Base):
     sos_request_id: Mapped[int | None] = mapped_column(ForeignKey("sos_requests.id"), index=True)
     disaster_id: Mapped[int | None] = mapped_column(ForeignKey("disasters.id"))  # GUESS
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("recommendations.id"))  # GUESS
-    kind: Mapped[str] = mapped_column(String(30))  # GUESS: SOS_RESPONSE, DISASTER_ASSESSMENT, REALLOCATION
+    kind: Mapped[str] = mapped_column(String(30))  # GUESS: SOS_RESPONSE, REDIRECT, DISASTER_ASSESSMENT, REALLOCATION
     agent_name: Mapped[str] = mapped_column(String(40))
     content: Mapped[str] = mapped_column(Text)  # JSON
     status: Mapped[str] = mapped_column(String(20), index=True)

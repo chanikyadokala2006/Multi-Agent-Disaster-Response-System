@@ -17,7 +17,7 @@ export default function NewsList({ canJudge = false }: { canJudge?: boolean }) {
         {data.map((n) => (
           <li key={n.id}>
             <div className="row between"><strong>{n.source}</strong><Badge value={n.verification_status} /></div>
-            <p>{n.content}</p>
+            <p>{n.content}{n.url && <> <a href={n.url} target="_blank" rel="noreferrer">Open source</a></>}</p>
             <p className="dim">Agent check: {n.reasons}</p>
             {canJudge && !['VERIFIED', 'FALSE'].includes(n.verification_status) && (
               <div className="row">

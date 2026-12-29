@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.agents.coordinator import CoordinatorAgent
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                SOSRequest, Shelter, User, now)
-from app.services.geo import km
+from app.services import spatial
 from app.services.realtime import hub
 
 log = logging.getLogger(__name__)
@@ -54,7 +54,8 @@ def pending(db: Session, **where) -> list[Recommendation]:
 def decision_key(plan: dict) -> dict:
     """The parts of a plan an official is deciding on. Counts that only inform are left out."""
     if "team" not in plan:
-        return {k: plan.get(k) for k in ("severity", "transfers", "flooded_facilities")}
+        return {k: plan.get(k) for k in ("severity", "transfers", "flooded_facilities", "from_hospital", "hospital",
+                                         "from_shelter", "shelter", "gaps")}
 
     def ident(name):
         return plan[name] and plan[name]["id"]
@@ -69,9 +70,10 @@ def save_plan(db: Session, kind: str, plan: dict, reason: str, sos_id=None, disa
     old = pending(db, kind=kind, sos_request_id=sos_id, disaster_id=disaster_id)
     if old and decision_key(json.loads(old[-1].content)) == decision_key(plan):
         return None
-    if sos_id is None:  # do not ask again for something the official has just turned down
+    if kind != "SOS_RESPONSE":  # do not ask again for something the official has just turned down
         last = db.scalar(select(Recommendation).where(Recommendation.status.in_(("APPROVED", "REJECTED")))
-                         .filter_by(kind=kind, disaster_id=disaster_id).order_by(Recommendation.decided_at.desc()).limit(1))
+                         .filter_by(kind=kind, disaster_id=disaster_id, sos_request_id=sos_id)
+                         .order_by(Recommendation.decided_at.desc()).limit(1))
         if last and last.status == "REJECTED" and decision_key(json.loads(last.content)) == decision_key(plan):
             return None
     for rec in old:
@@ -105,13 +107,62 @@ def plan_sos(db: Session, sos: SOSRequest, reason: str, state: dict | None = Non
         sos.status = "UNDER_REVIEW"
 
 
+def destination(db: Session, sos: SOSRequest) -> dict:
+    """Where a dispatched request is being sent now: its approved plan plus any approved redirects."""
+    now_at: dict = {}
+    for rec in db.scalars(select(Recommendation).where(
+            Recommendation.sos_request_id == sos.id, Recommendation.status == "APPROVED",
+            Recommendation.kind.in_(("SOS_RESPONSE", "REDIRECT"))).order_by(Recommendation.id)):
+        plan = json.loads(rec.content)
+        for place in ("hospital", "shelter"):
+            if rec.kind == "SOS_RESPONSE":
+                now_at[place], now_at[f"{place}_needed"] = plan[place], bool(plan[place])
+            elif plan["moves"][place]:
+                now_at[place] = plan[place]
+        if plan["shelter_people"]:
+            now_at["people"] = plan["shelter_people"]
+    return now_at
+
+
+def plan_redirect(db: Session, sos: SOSRequest, reason: str, state: dict, flooded: dict[str, set[int]]) -> None:
+    """If an approved hospital or shelter is now flooded, recommend another one. An official still decides."""
+    current = destination(db, sos)
+    moves = {p: current[f"{p}_needed"] and (current[p] is None or current[p]["id"] in flooded[p])
+             for p in ("hospital", "shelter")}
+    found = coordinator.orchestrate("REDIRECT", {**state, "sos": as_dict(sos)}) if any(moves.values()) else None
+    if found:
+        medical, evac = found["findings"]["MedicalAgent"], found["findings"]["EvacuationAgent"]
+        new = {"hospital": medical.get("hospital") if moves["hospital"] else None,
+               "shelter": evac.get("shelter") if moves["shelter"] else None}
+    # Nothing to say if no place is flooded, or if someone is already waiting and there is still no space
+    if not found or not any(moves[p] and (current[p] or new[p]) for p in moves):
+        drop(db, "REDIRECT", None, sos.id)
+        return
+    save_plan(db, "REDIRECT", {
+        "moves": moves, "from_hospital": current["hospital"] if moves["hospital"] else None,
+        "from_shelter": current["shelter"] if moves["shelter"] else None, **new,
+        "hospital_route": medical.get("route") if new["hospital"] else None,
+        "shelter_route": evac.get("route") if new["shelter"] else None,
+        "shelter_people": current.get("people", 0) if moves["shelter"] else 0,
+        "score": 101,  # shown before new requests: people are on their way to a flooded place
+        "gaps": [f"No dry {p} has space" for p in moves if moves[p] and not new[p]],
+        "findings": found["findings"]}, reason, sos_id=sos.id)
+
+
 def replan(db: Session, reason: str) -> None:
     """Event-driven re-planning: refresh every undecided plan after conditions change."""
+    from app.services import external  # here, because external imports this module
     db.flush()
-    state = shared_state(db)
+    weather = external.latest_weather(db, external.WEATHER_VALID)
+    state = shared_state(db, rain_24h_mm=weather and weather.rain_24h_mm)
     open_sos = list(db.scalars(select(SOSRequest).where(SOSRequest.status.in_(OPEN_SOS)).order_by(SOSRequest.id)))
     for sos in open_sos:
         plan_sos(db, sos, reason, state)
+    dispatched = list(db.scalars(select(SOSRequest).where(SOSRequest.status == "DISPATCHED").order_by(SOSRequest.id)))
+    if dispatched:
+        flooded = {"hospital": spatial.flooded_ids(db, Hospital), "shelter": spatial.flooded_ids(db, Shelter)}
+        for sos in dispatched:
+            plan_redirect(db, sos, reason, state, flooded)
     for zone in state["zones"]:
         mine = [as_dict(s) for s in open_sos if s.disaster_id == zone["id"]]
         found = coordinator.orchestrate("DISASTER_ASSESSMENT", {**state, "disaster": zone, "open_sos": mine})
@@ -129,8 +180,8 @@ def replan(db: Session, reason: str) -> None:
         drop(db, "REALLOCATION", None)
 
 
-def drop(db: Session, kind: str, disaster_id: int | None) -> None:
-    for rec in pending(db, kind=kind, disaster_id=disaster_id):
+def drop(db: Session, kind: str, disaster_id: int | None, sos_id: int | None = None) -> None:
+    for rec in pending(db, kind=kind, disaster_id=disaster_id, sos_request_id=sos_id):
         rec.status = "SUPERSEDED"
         audit(db, "RECOMMENDATION_WITHDRAWN", {"recommendation_id": rec.id, "kind": kind, "reason": "No longer needed"})
 
@@ -139,10 +190,7 @@ def drop(db: Session, kind: str, disaster_id: int | None) -> None:
 
 def submit_sos(db: Session, user: User, **fields) -> SOSRequest:
     """Step 2 of the sequence diagram: save first, so an agent failure cannot lose the request."""
-    active = db.scalars(select(Disaster).where(Disaster.status == "ACTIVE")).all()
-    here = (fields["lat"], fields["lon"])
-    nearest = min(active, key=lambda d: km(here, (d.lat, d.lon)), default=None)
-    sos = SOSRequest(user_id=user.id, disaster_id=nearest and nearest.id, **fields)
+    sos = SOSRequest(user_id=user.id, disaster_id=spatial.nearest_disaster_id(db, fields["lat"], fields["lon"]), **fields)
     db.add(sos)
     db.flush()
     audit(db, "SOS_SUBMITTED", {"sos_request_id": sos.id, "type": sos.emergency_type, "severity": sos.severity}, user)
@@ -180,6 +228,34 @@ def _take(db: Session, table, row_id: int, field: str, amount: int = 1) -> None:
         raise Conflict("A resource in this plan has just been used. The agents are making a new plan.")
 
 
+def _hold_places(db: Session, shelter_id: int, people: int) -> None:
+    done = db.execute(update(Shelter).where(Shelter.id == shelter_id, Shelter.capacity - Shelter.occupancy >= people)
+                      .values(occupancy=Shelter.occupancy + people))
+    if done.rowcount != 1:
+        raise Conflict("The shelter in this plan has just filled up. A new plan is being made.")
+
+
+def _apply_redirect(db: Session, rec: Recommendation, plan: dict) -> tuple[str, int]:
+    sos, lines = db.get(SOSRequest, rec.sos_request_id), []
+    if old := plan["from_hospital"]:
+        field = getattr(Hospital, old["bed_field"])
+        db.execute(update(Hospital).where(Hospital.id == old["id"]).values({old["bed_field"]: field + 1}))
+        lines.append(f"Do not go to {old['name']}, it is now in the flood zone.")
+    if new := plan["hospital"]:
+        _take(db, Hospital, new["id"], new["bed_field"])
+        lines.append(f"A bed is reserved at {new['name']} instead.")
+    if old := plan["from_shelter"]:
+        db.execute(update(Shelter).where(Shelter.id == old["id"], Shelter.occupancy >= plan["shelter_people"])
+                   .values(occupancy=Shelter.occupancy - plan["shelter_people"]))
+        lines.append(f"Do not go to {old['name']}, it is now in the flood zone.")
+    if new := plan["shelter"]:
+        _hold_places(db, new["id"], plan["shelter_people"])
+        lines.append(f"{plan['shelter_people']} place(s) held at {new['name']} instead.")
+    if plan["gaps"]:
+        lines.append("Stay with the rescue team. A new place is being arranged.")
+    return f"Official change to your SOS #{sos.id}. " + " ".join(lines), sos.user_id
+
+
 def _apply_sos(db: Session, rec: Recommendation, plan: dict) -> tuple[str, int]:
     sos = db.get(SOSRequest, rec.sos_request_id)
     lines = []
@@ -197,11 +273,7 @@ def _apply_sos(db: Session, rec: Recommendation, plan: dict) -> tuple[str, int]:
         lines.append(f"A bed is reserved at {plan['hospital']['name']}.")
     if plan["shelter"]:
         people = plan["shelter_people"]
-        done = db.execute(update(Shelter).where(
-            Shelter.id == plan["shelter"]["id"], Shelter.capacity - Shelter.occupancy >= people
-        ).values(occupancy=Shelter.occupancy + people))
-        if done.rowcount != 1:
-            raise Conflict("The shelter in this plan has just filled up. A new plan is being made.")
+        _hold_places(db, plan["shelter"]["id"], people)
         way = plan["shelter_route"]
         lines.append(f"{people} place(s) held at {plan['shelter']['name']}, {way['distance_km']} km away.")
         lines.append("Part of the route is flooded. Wait for the rescue boat, do not cross water on your own."
@@ -234,10 +306,10 @@ def decide(db: Session, official: User, rec_id: int, approve: bool, note: str = 
             rec.approved_by, rec.decided_at, rec.decision_note = official.id, now(), note
             db.flush()
             if not approve:
-                if rec.sos_request_id:
+                if rec.kind == "SOS_RESPONSE":
                     db.get(SOSRequest, rec.sos_request_id).status = "REJECTED"
-            elif rec.kind == "SOS_RESPONSE":
-                message, recipient = _apply_sos(db, rec, plan)
+            elif rec.kind in ("SOS_RESPONSE", "REDIRECT"):
+                message, recipient = (_apply_sos if rec.kind == "SOS_RESPONSE" else _apply_redirect)(db, rec, plan)
                 alert = Alert(message=message, recipient_user_id=recipient)
             elif rec.kind == "DISASTER_ASSESSMENT":
                 disaster = db.get(Disaster, rec.disaster_id)
@@ -286,7 +358,8 @@ def resolve_sos(db: Session, official: User, sos_id: int) -> SOSRequest:
             raise LookupError("SOS request not found")
         if sos.status != "DISPATCHED":
             raise Conflict("Only a dispatched request can be marked resolved")
-        rec = db.scalars(select(Recommendation).filter_by(sos_request_id=sos_id, status="APPROVED")).one()
+        rec = db.scalars(select(Recommendation).filter_by(sos_request_id=sos_id, status="APPROVED",
+                                                                kind="SOS_RESPONSE")).one()
         plan = json.loads(rec.content)
         if plan["team"]:
             db.get(RescueTeam, plan["team"]["id"], populate_existing=True).status = "AVAILABLE"
@@ -294,6 +367,7 @@ def resolve_sos(db: Session, official: User, sos_id: int) -> SOSRequest:
             db.execute(update(Hospital).where(Hospital.id == plan["ambulance_from"]["id"])
                        .values(ambulances=Hospital.ambulances + 1))
         sos.status = "RESOLVED"
+        drop(db, "REDIRECT", None, sos_id)
         audit(db, "SOS_RESOLVED", {"sos_request_id": sos_id}, official)
         replan(db, f"SOS {sos_id} was resolved")
         db.commit()

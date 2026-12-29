@@ -2,7 +2,7 @@ import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import { useData } from '../api';
 import { freePlaces } from '../logic';
-import type { Point, Situation, Sos } from '../types';
+import type { Point, RoadMap, Situation, Sos } from '../types';
 
 interface Props {
   situation?: Situation;
@@ -31,7 +31,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
   const layer = useRef<L.LayerGroup>();
   const pick = useRef(onPick);
   pick.current = onPick;
-  const { data: roads } = useData<[Point, Point][]>('/roads');
+  const { data: roads } = useData<RoadMap>('/roads');
 
   useEffect(() => {
     const m = L.map(box.current!, { zoomSnap: 0.25 }).fitBounds([[17.698, 83.238], [17.782, 83.322]]);
@@ -46,7 +46,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
 
   useEffect(() => {
     if (!roads || !map.current) return;
-    const lines = L.polyline(roads, { color: '#64748b', weight: 1.5, opacity: 0.5, interactive: false }).addTo(map.current);
+    const lines = L.polyline(roads.lines, { color: '#64748b', weight: 1.5, opacity: 0.5, interactive: false }).addTo(map.current);
     return () => { lines.remove(); };
   }, [roads]);
 
@@ -75,7 +75,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
         <b style={{ background: COLORS.hospital }}>H</b> Hospital <b style={{ background: COLORS.shelter }}>S</b> Shelter{' '}
         {situation?.teams && <><b style={{ background: COLORS.team }}>T</b> Rescue team </>}
         {requests.length > 0 && <><b style={{ background: COLORS.sos }}>!</b> SOS </>}
-        <span>Blue circle: flood zone. Grey lines: simulated roads.</span>
+        <span>Blue circle: flood zone. {roads?.source === 'simulated' ? 'Grey lines: simulated roads.' : 'Routes use real OpenStreetMap roads.'}</span>
       </p>
     </div>
   );

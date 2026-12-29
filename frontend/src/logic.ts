@@ -1,4 +1,4 @@
-import type { Hospital, Plan, Recommendation, Role, Shelter } from './types';
+import type { Hospital, Plan, Recommendation, Redirect, Role, Shelter } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -33,7 +33,18 @@ export function planSteps(plan: Plan): string[] {
   return steps;
 }
 
+/** What changes when a hospital or shelter in an approved plan has flooded. */
+export function redirectSteps(r: Redirect): string[] {
+  const steps: string[] = [];
+  if (r.from_hospital) steps.push(`Tell them not to go to ${r.from_hospital.name}, which is now flooded`);
+  if (r.hospital) steps.push(`Reserve ${r.hospital.bed_field === 'icu_capacity' ? 'an ICU bed' : 'a bed'} at ${r.hospital.name}`);
+  if (r.from_shelter) steps.push(`Tell them not to go to ${r.from_shelter.name}, which is now flooded`);
+  if (r.shelter) steps.push(`Hold ${r.shelter_people} place(s) at ${r.shelter.name}`);
+  return steps;
+}
+
 export function recTitle(rec: Recommendation): string {
+  if (rec.kind === 'REDIRECT') return `Change the approved plan for SOS #${rec.sos_request_id}`;
   if (rec.kind === 'SOS_RESPONSE') return `Response to SOS #${rec.sos_request_id}`;
   if (rec.kind === 'DISASTER_ASSESSMENT') return `Change severity to ${words(rec.content.severity)}`;
   return 'Move resources between hospitals';

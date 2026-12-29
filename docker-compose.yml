@@ -1,6 +1,7 @@
 services:
   db:
-    image: postgres:15-alpine
+    image: postgis/postgis:15-3.7-alpine  # PostgreSQL 15 with PostGIS; on Apple Silicon it runs through emulation
+    platform: linux/amd64
     container_name: disaster_response_db
     restart: always
     environment:

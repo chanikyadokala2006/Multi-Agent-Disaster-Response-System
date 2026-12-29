@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request, useAction } from '../api';
-import { explain, people, planSteps, recTitle, words } from '../logic';
+import { explain, people, planSteps, recTitle, redirectSteps, words } from '../logic';
 import type { Point, Recommendation, Sos } from '../types';
 import { Badge, ErrorNote } from './ui';
 
@@ -12,7 +12,7 @@ export default function RecommendationCard({ rec, sos, onRoute, onDone }: Props)
   const [why, setWhy] = useState<Record<string, object>>();
   const { busy, error, run } = useAction();
   const { gaps } = rec.content;
-  const plan = rec.kind === 'SOS_RESPONSE' ? rec.content : null;
+  const plan = rec.kind === 'SOS_RESPONSE' || rec.kind === 'REDIRECT' ? rec.content : null;
 
   useEffect(() => () => onRoute([]), [onRoute]);
 
@@ -23,6 +23,7 @@ export default function RecommendationCard({ rec, sos, onRoute, onDone }: Props)
     ...(plan?.shelter_route ? [{ path: plan.shelter_route.path, label: `To ${plan.shelter?.name}` }] : [])]);
 
   const steps = rec.kind === 'SOS_RESPONSE' ? planSteps(rec.content)
+    : rec.kind === 'REDIRECT' ? redirectSteps(rec.content)
     : rec.kind === 'REALLOCATION' ? rec.content.transfers.map((t) => `Move ${t.amount} ${words(t.item).toLowerCase()} from ${t.from} to ${t.to}`)
       : [`Change severity from ${words(rec.content.current_severity)} to ${words(rec.content.severity)} and send a public alert`,
         ...(rec.content.flooded_facilities.length ? [`Warn people away from ${rec.content.flooded_facilities.join(', ')}`] : [])];
@@ -31,7 +32,8 @@ export default function RecommendationCard({ rec, sos, onRoute, onDone }: Props)
     <article className="rec">
       <div className="row between">
         <h3>{recTitle(rec)}</h3>
-        {plan && <Badge value={plan.priority} />}
+        {rec.kind === 'SOS_RESPONSE' && <Badge value={rec.content.priority} />}
+        {rec.kind === 'REDIRECT' && <Badge value="PLACE_FLOODED" />}
       </div>
       {sos && <p className="dim">{words(sos.emergency_type)}, reported as {words(sos.severity).toLowerCase()}, {people(sos.people)}. {sos.note}</p>}
       <p>If you approve:</p>

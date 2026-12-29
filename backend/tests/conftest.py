@@ -6,7 +6,9 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
+from app.api import limits
 from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.main import app
@@ -15,6 +17,9 @@ from app.main import app
 @pytest.fixture
 def client():
     Base.metadata.drop_all(engine)
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    limits._failures.clear()
     with TestClient(app) as c:
         yield c
 

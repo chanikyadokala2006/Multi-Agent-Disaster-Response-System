@@ -35,13 +35,22 @@ export interface Reallocation {
   shortages: string[]; gaps: string[];
   transfers: { item: string; amount: number; from: string; to: string }[];
 }
+export interface Redirect {
+  score: number; gaps: string[]; shelter_people: number;
+  from_hospital: Named | null; hospital: (Named & { bed_field: string }) | null; hospital_route: Route | null;
+  from_shelter: Named | null; shelter: Named | null; shelter_route: Route | null;
+}
+export interface Weather { rain_24h_mm: number; source: string; fetched_at: string }
+export interface NewsRefresh { items_read: number; added: number; keywords: string[]; failed: string[] }
+export interface RoadMap { source: string; lines: [Point, Point][] }
 interface RecBase { id: number; sos_request_id: number | null; disaster_id: number | null; status: string; created_at: string }
 export type Recommendation = RecBase & (
   | { kind: 'SOS_RESPONSE'; content: Plan }
+  | { kind: 'REDIRECT'; content: Redirect }
   | { kind: 'DISASTER_ASSESSMENT'; content: Assessment }
   | { kind: 'REALLOCATION'; content: Reallocation });
 export interface Alert { id: number; message: string; issued_at: string; recipient_user_id: number | null }
-export interface News { id: number; source: string; content: string; verification_status: string; reasons: string; created_at: string }
+export interface News { id: number; source: string; content: string; verification_status: string; reasons: string; created_at: string; url: string | null }
 export interface AuditEntry { id: number; who: string; action: string; details: string; timestamp: string }
 export interface Simulation {
   id: number; status: string; total_events: number;

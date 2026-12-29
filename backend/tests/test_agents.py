@@ -3,9 +3,9 @@ import pytest
 from app.agents.coordinator import CoordinatorAgent
 from app.agents.specialists import (ALL_AGENTS, AssessmentAgent, EvacuationAgent, MedicalAgent, NewsAgent,
                                     RescueAgent, ResourceAgent)
-from app.services.geo import NODES, ROADS, in_flood, km, point, route
+from app.services.geo import ROADS, SIZE, in_flood, km, route
 
-ZONE = {"id": 1, "lat": 17.735, "lon": 83.275, "radius_km": 2.0, "water_level_m": 1.9, "severity": "MEDIUM"}
+ZONE = {"id": 1, "lat": 17.735, "lon": 83.275, "radius_km": 2.0, "water_level_m": 1.9, "severity": "MEDIUM", "simulated": True}
 
 
 def hospital(id, lat, lon, beds=5, icu=2, ambulances=2, kits=10):
@@ -85,6 +85,13 @@ def test_assessment_severity_grows_with_water():
     assert run(0.5, 1) < run(1.9, 2) < run(3, 3)
 
 
+def test_real_rain_adds_to_real_disasters_only():
+    def run(simulated):
+        zone = {**ZONE, "simulated": simulated}
+        return AssessmentAgent().process(state(disaster=zone, open_sos=[], rain_24h_mm=80))["score_parts"]
+    assert run(False)["rain forecast"] == 8 and "rain forecast" not in run(True)
+
+
 @pytest.mark.parametrize("source, content, expected", [
     ("Blog", "The water is 5 m deep", "DISPUTED"),
     ("Blog", "The water is 2 m deep", "CORROBORATED"),
@@ -99,17 +106,17 @@ def test_news_checks_claims_and_never_declares_truth(source, content, expected):
 
 
 def test_every_road_node_is_reachable():
-    seen, todo = set(), [NODES[0]]
+    seen, todo = set(), [0]
     while todo:
         node = todo.pop()
         if node not in seen:
             seen.add(node)
-            todo += ROADS[node]
-    assert len(seen) == len(NODES)
+            todo += [n for n, _ in ROADS.near[node]]
+    assert len(seen) == len(ROADS.points)
 
 
 def test_route_goes_around_the_flood():
-    start, end = point((3, 0)), point((3, 7))
+    start, end = ROADS.points[3 * SIZE], ROADS.points[3 * SIZE + 7]
     dry, wet = route(start, end, []), route(start, end, [ZONE])
     assert dry["flooded_km"] == 0 and wet["distance_km"] > dry["distance_km"]
     assert wet["flooded_km"] == 0 and not any(in_flood(tuple(p), [ZONE]) for p in wet["path"])

@@ -32,7 +32,23 @@ These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before t
 
 ## Run it with Docker
 
-`docker compose up --build`, then open <http://localhost:3000>. This uses PostgreSQL. This Docker setup has not been tested yet.
+`docker compose up --build`, then open <http://localhost:3000>. This uses PostgreSQL with PostGIS. This Docker setup has not been tested yet.
+
+## Outside services (all optional)
+
+The app works fully without them. If one fails, it shows a message and keeps using saved data.
+
+| Service | How to use it | Source |
+|---|---|---|
+| Rain forecast | Government, **Disasters and shelters**, **Get the latest forecast** | Open-Meteo, no key needed |
+| News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
+| Real roads | Run `backend/.venv/bin/python scripts/download_roads.py` once, then restart | OpenStreetMap, saved in `backend/data/roads.json` |
+
+Citizen names, notes and locations are never sent to these services. The browser does load map pictures from OpenStreetMap.
+
+## Settings
+
+Set these before starting: `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
 
 ## Tests
 
@@ -50,6 +66,8 @@ The last one runs the flood end to end and writes `results/flood_test.md`.
 |---|---|
 | `backend/app/agents` | The six agents and the LangGraph coordinator |
 | `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
+| `backend/app/services/external.py` | Weather and news services |
+| `backend/migrations` | Database changes, applied at startup |
 | `backend/app/services/scenario.py` | The flood scenario and starting data |
 | `backend/app/api/routes.py` | The API and role permissions |
 | `frontend/src` | The four dashboards |

@@ -1,6 +1,6 @@
 # Flood scenario test results
 
-Run 2026-12-29T10:06:37+00:00 UTC, commit ce2845c, sqlite, Python 3.13.18, Linux x86_64, 4 cores.
+Run 2026-12-29T10:13:48+00:00 UTC, commit 05fab86, sqlite, Python 3.13.18, Linux x86_64, 4 cores.
 
 All places, people and events are simulated. A script played the official's part.
 
@@ -11,22 +11,23 @@ All places, people and events are simulated. A script played the official's part
 | The simulation finished | Pass | 18 of 18 events |
 | Every SOS got a recommendation | Pass | 11 of 11 |
 | Every SOS got a human decision | Pass | {'DISPATCHED': 3, 'RESOLVED': 7, 'REJECTED': 1} |
-| Every alert has an approved recommendation and a named official | Pass | 11 alerts |
+| Every alert has an approved recommendation and a named official | Pass | 12 alerts |
 | Rejected recommendations produced no alert | Pass | 1 rejected |
-| Every decision and alert is in the audit trail | Pass | 122 entries |
+| Every decision and alert is in the audit trail | Pass | 128 entries |
 | Nobody was sent to a flooded hospital or shelter | Pass |  |
+| No open response still points to a place that flooded later | Pass | 1 redirects approved |
 | No shelter over capacity, no negative stock | Pass |  |
 | A second decision on the same recommendation was refused | Pass | HTTP 409 |
 | The citizen had no alert before approval and one after | Pass |  |
-| The official's page received live updates | Pass | {'everything': 42, 'sos': 11, 'recommendations': 11} |
-| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3765, 'errors': 0, 'median_ms': 3.3, 'p95_ms': 13.4, 'max_ms': 110.0} |
+| The official's page received live updates | Pass | {'everything': 43, 'sos': 11, 'recommendations': 11} |
+| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3665, 'errors': 0, 'median_ms': 3.7, 'p95_ms': 31.2, 'max_ms': 163.9} |
 
 ## Timing
 
-- Reply to the citizen after sending an SOS: 4.7 ms (one request)
-- SOS saved to first recommendation: median 24.6 ms, longest 34.7 ms
-- Plans replaced because conditions changed: 47
-- Load test: 20 users, 20 s, 3765 read requests, 0 errors, median 3.3 ms, 95th percentile 13.4 ms, longest 110.0 ms
+- Reply to the citizen after sending an SOS: 4.6 ms (one request)
+- SOS saved to first recommendation: median 17.0 ms, longest 31.6 ms
+- Plans replaced because conditions changed: 50
+- Load test: 20 users, 20 s, 3665 read requests, 0 errors, median 3.7 ms, 95th percentile 31.2 ms, longest 163.9 ms
 
 The server and the test ran on the same machine, so network delay is not included. The agents are rule-based, so there is no language model delay either.
 
@@ -62,37 +63,39 @@ The server and the test ran on the same machine, so network delay is not include
 | 3 | SOS 6 | HIGH | Approved | Town Hall |
 | 4 | SOS 4 | LOW | Rejected |  |
 | 5 | reallocation |  | Approved |  |
-| 6 | disaster assessment |  | Approved |  |
-| 7 | SOS 8 | CRITICAL | Approved | Hilltop Hospital, College Campus |
-| 8 | SOS 7 | CRITICAL | Approved | Hilltop Hospital |
-| 9 | SOS 11 | HIGH | Approved | Sports Stadium |
-| 10 | SOS 5 | HIGH | Approved | College Campus |
-| 11 | reallocation |  | Approved |  |
-| 12 | SOS 10 | HIGH | Approved | Eastgate Hospital, College Campus |
-| 13 | SOS 9 | MEDIUM | Approved | Sports Stadium |
-| 14 | reallocation |  | Approved |  |
-| 15 | SOS 1 | MEDIUM | Approved | College Campus |
+| 6 | SOS 2 |  | Approved | Hilltop Hospital |
+| 7 | disaster assessment |  | Approved |  |
+| 8 | SOS 8 | CRITICAL | Approved | Hilltop Hospital, College Campus |
+| 9 | SOS 7 | CRITICAL | Approved | Hilltop Hospital |
+| 10 | SOS 11 | HIGH | Approved | Sports Stadium |
+| 11 | SOS 5 | HIGH | Approved | College Campus |
+| 12 | reallocation |  | Approved |  |
+| 13 | SOS 10 | HIGH | Approved | Eastgate Hospital, College Campus |
+| 14 | SOS 9 | MEDIUM | Approved | Sports Stadium |
+| 15 | reallocation |  | Approved |  |
+| 16 | SOS 1 | MEDIUM | Approved | College Campus |
 
 ## Alerts issued
 
-- Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at College Campus, 6.32 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #2. Boat Team 1 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital. 1 place(s) held at Town Hall, 4.35 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #6. Boat Team 3 has been sent to you. 3 place(s) held at Town Hall, 5.66 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at College Campus, 7.43 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #2. Boat Team 1 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital. 1 place(s) held at Town Hall, 3.24 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #6. Boat Team 3 has been sent to you. 3 place(s) held at Town Hall, 6.77 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official change to your SOS #2. Do not go to Riverside Hospital, it is now in the flood zone. A bed is reserved at Hilltop Hospital instead.
 - Official flood alert: severity is now HIGH. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.
-- Official response to your SOS #8. Boat Team 1 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 5.42 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #8. Boat Team 1 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 6.53 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
 - Official response to your SOS #7. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Hilltop Hospital.
-- Official response to your SOS #11. Boat Team 3 has been sent to you. 2 place(s) held at Sports Stadium, 7.57 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #5. Boat Team 2 has been sent to you. 9 place(s) held at College Campus, 7.76 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #10. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 1 place(s) held at College Campus, 7.76 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #9. Boat Team 1 has been sent to you. 12 place(s) held at Sports Stadium, 8.45 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #1. Boat Team 1 has been sent to you. 4 place(s) held at College Campus, 5.51 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #11. Boat Team 3 has been sent to you. 2 place(s) held at Sports Stadium, 6.46 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #5. Boat Team 2 has been sent to you. 9 place(s) held at College Campus, 8.87 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #10. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 1 place(s) held at College Campus, 6.65 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #9. Boat Team 1 has been sent to you. 12 place(s) held at Sports Stadium, 7.34 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #1. Boat Team 1 has been sent to you. 4 place(s) held at College Campus, 6.62 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
 
 ## Audit trail of one SOS
 
 | Time (UTC) | User | Action |
 |---|---|---|
-| 10:06:42.241 | 3 | SOS_SUBMITTED |
-| 10:06:42.277 | system | RECOMMENDATION_CREATED |
-| 10:06:42.293 | 1 | RECOMMENDATION_APPROVED |
-| 10:06:42.293 | 1 | ALERT_ISSUED |
-| 10:06:47.467 | 1 | SOS_RESOLVED |
+| 10:13:53.781 | 3 | SOS_SUBMITTED |
+| 10:13:53.813 | system | RECOMMENDATION_CREATED |
+| 10:13:53.842 | 1 | RECOMMENDATION_APPROVED |
+| 10:13:53.843 | 1 | ALERT_ISSUED |
+| 10:13:59.681 | 1 | SOS_RESOLVED |

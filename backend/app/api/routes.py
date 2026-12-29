@@ -1,19 +1,20 @@
 import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agents.specialists import EvacuationAgent
+from app.api import limits
 from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                SOSRequest, Shelter, SimulationEvent, SimulationRun, User)
 from app.security import check_password, close_session, hash_password, open_session, user_for_token
-from app.services import scenario, workflow
-from app.services.geo import ROADS, in_area, in_flood, point
+from app.services import external, scenario, spatial, workflow
+from app.services.geo import ROADS, in_area
 from app.services.realtime import hub
 
 router = APIRouter()
@@ -105,10 +106,15 @@ def signed_in(db: Session, user: User) -> dict:
 
 
 @router.post("/auth/login")
-def login(body: Login, db: Db):
-    user = db.scalar(select(User).where(User.email == body.email.lower()))
+def login(body: Login, db: Db, http: Request):
+    email, address = body.email.lower(), http.client.host if http.client else ""
+    if limits.blocked(email, address):
+        raise HTTPException(429, "Too many wrong passwords. Try again in five minutes.")
+    user = db.scalar(select(User).where(User.email == email))
     if not user or not check_password(body.password, user.password_hash):
+        limits.failed(email, address)
         raise HTTPException(401, "Wrong email or password")
+    limits.succeeded(email, address)
     return signed_in(db, user)
 
 
@@ -139,8 +145,10 @@ def situation(db: Db, user: AnyUser):
     data = {"disasters": listing(db, select(Disaster).where(Disaster.status == "ACTIVE")),
             "hospitals": listing(db, select(Hospital).order_by(Hospital.id)),
             "shelters": listing(db, select(Shelter).order_by(Shelter.id))}
-    for place in data["hospitals"] + data["shelters"]:
-        place["flooded"] = in_flood((place["lat"], place["lon"]), data["disasters"])
+    for name, table in (("hospitals", Hospital), ("shelters", Shelter)):
+        flooded = spatial.flooded_ids(db, table)
+        for place in data[name]:
+            place["flooded"] = place["id"] in flooded
     if user.role in ("GOVERNMENT", "MEDICAL"):
         data["teams"] = listing(db, select(RescueTeam).order_by(RescueTeam.id))
     return data
@@ -148,8 +156,10 @@ def situation(db: Db, user: AnyUser):
 
 @router.get("/roads")
 def roads(_: AnyUser):
-    """The simulated road grid, so the map can show what the routes are based on."""
-    return [[point(a), point(b)] for a, linked in ROADS.items() for b in linked if a < b]
+    """Where routes come from. Lines are sent only for the simulated grid; the map already shows real streets."""
+    simulated = ROADS.source == "simulated"
+    return {"source": ROADS.source,
+            "lines": [[ROADS.points[a], ROADS.points[b]] for a, b in ROADS.links] if simulated else []}
 
 
 @router.get("/alerts")
@@ -222,6 +232,46 @@ def update_hospital(hospital_id: int, body: Capacity, db: Db, user: Medic):
 
 
 # ---------- government ----------
+
+class ShelterNumbers(Body):
+    capacity: Count
+    occupancy: Count
+
+
+@router.put("/shelters/{shelter_id}")
+def update_shelter(shelter_id: int, body: ShelterNumbers, db: Db, user: Official):
+    if body.occupancy > body.capacity:
+        raise HTTPException(422, "People inside cannot be more than the capacity")
+    with workflow.LOCK:
+        shelter = found(db.get(Shelter, shelter_id, populate_existing=True), "Shelter")
+        shelter.capacity, shelter.occupancy = body.capacity, body.occupancy
+        workflow.audit(db, "SHELTER_UPDATED", {"shelter_id": shelter_id, **body.model_dump()}, user)
+        db.commit()
+    workflow.analyse(SessionLocal, f"{shelter.name} changed its numbers")
+    hub.publish("everything")
+    return workflow.as_dict(shelter)
+
+
+@router.get("/weather")
+def weather(db: Db, _: Official):
+    reading = external.latest_weather(db)
+    return reading and workflow.as_dict(reading)
+
+
+@router.post("/weather/refresh")
+def refresh_weather(db: Db, user: Official):
+    reading = workflow.as_dict(external.refresh_weather(db, user))
+    workflow.analyse(SessionLocal, "The rain forecast was updated")
+    hub.publish("everything")
+    return reading
+
+
+@router.post("/news/refresh")
+def refresh_news(db: Db, user: Official):
+    result = external.refresh_news(db, user)
+    hub.publish("news")
+    return result
+
 
 class NewDisaster(Place):
     type: Literal["FLOOD", "CYCLONE", "EARTHQUAKE", "WILDFIRE"]

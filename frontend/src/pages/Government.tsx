@@ -1,4 +1,4 @@
-import { AlertOctagon, ClipboardCheck, Compass, Play, Waves } from 'lucide-react';
+import { AlertOctagon, ClipboardCheck, CloudRain, Compass, Play, Waves } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
@@ -8,11 +8,11 @@ import RecommendationCard from '../components/RecommendationCard';
 import SituationMap from '../components/SituationMap';
 import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
 import { words } from '../logic';
-import type { Disaster, Point, Recommendation, Severity, Simulation, Situation, Sos } from '../types';
+import type { Disaster, NewsRefresh, Point, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
-const TABS = ['Response', 'Requests', 'Disasters', 'News and alerts', 'Audit trail'] as const;
+const TABS = ['Response', 'Requests', 'Disasters and shelters', 'News and alerts', 'Audit trail'] as const;
 
 export default function Government() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Response');
@@ -52,8 +52,8 @@ export default function Government() {
         </div>
       )}
       {tab === 'Requests' && <Requests rows={all} onDone={refresh} />}
-      {tab === 'Disasters' && <Disasters rows={situation.data?.disasters ?? []} onDone={refresh} />}
-      {tab === 'News and alerts' && <div className="split even"><div className="stack"><AddNews /><NewsList canJudge /></div><Alerts /></div>}
+      {tab === 'Disasters and shelters' && <Disasters rows={situation.data?.disasters ?? []} shelters={situation.data?.shelters ?? []} onDone={refresh} />}
+      {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews /><NewsList canJudge /></div><Alerts /></div>}
       {tab === 'Audit trail' && <LogFeed />}
     </>
   );
@@ -108,17 +108,23 @@ function Requests({ rows, onDone }: { rows: Sos[]; onDone: () => void }) {
   );
 }
 
-function Disasters({ rows, onDone }: { rows: Disaster[]; onDone: () => void }) {
+function Disasters({ rows, shelters, onDone }: { rows: Disaster[]; shelters: Shelter[]; onDone: () => void }) {
   const [form, setForm] = useState({ type: 'FLOOD' as (typeof TYPES)[number], severity: 'MEDIUM' as Severity, lat: 17.735, lon: 83.275, radius_km: 1.5, water_level_m: 1 });
   const { busy, error, run } = useAction();
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
   const submit = (e: FormEvent) => { e.preventDefault(); run(() => request('/disasters', 'POST', form)).then(onDone); };
   return (
     <div className="split even">
+      <div className="stack">
       <Panel title="Active disasters">
         {rows.length === 0 && <Empty>No active disaster.</Empty>}
         {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}`} disaster={d} onDone={onDone} />)}
       </Panel>
+      <WeatherPanel />
+      <Panel title="Shelter numbers">
+        {shelters.map((s) => <ShelterEditor key={`${s.id}-${s.capacity}-${s.occupancy}`} shelter={s} onDone={onDone} />)}
+      </Panel>
+      </div>
       <Panel title="Create a disaster record">
         <p className="dim">Click the map to set the centre.</p>
         <SituationMap picked={[form.lat, form.lon]} onPick={([lat, lon]) => set({ lat, lon })} />
@@ -151,6 +157,48 @@ function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () =
       <button type="button" className="btn-secondary" disabled={busy} onClick={() => patch({ status: 'CLOSED' })}>Close disaster</button>
       <ErrorNote text={error} />
     </form>
+  );
+}
+
+function ShelterEditor({ shelter, onDone }: { shelter: Shelter; onDone: () => void }) {
+  const [capacity, setCapacity] = useState(shelter.capacity);
+  const [occupancy, setOccupancy] = useState(shelter.occupancy);
+  const { busy, error, run } = useAction();
+  const save = (e: FormEvent) => { e.preventDefault(); run(() => request(`/shelters/${shelter.id}`, 'PUT', { capacity, occupancy })).then(onDone); };
+  return (
+    <form className="fields rec" onSubmit={save}>
+      <h3>{shelter.name} {shelter.flooded && <Badge value="FLOODED" />}</h3>
+      <NumberField label="Capacity" value={capacity} max={10000} onChange={setCapacity} />
+      <NumberField label="People inside" value={occupancy} max={10000} onChange={setOccupancy} />
+      <button className="btn-primary" disabled={busy}>Save</button>
+      <ErrorNote text={error} />
+    </form>
+  );
+}
+
+function WeatherPanel() {
+  const { data, error, reload } = useData<Weather | null>('/weather');
+  const action = useAction();
+  return (
+    <Panel title="Rain forecast" icon={<CloudRain size={18} color="var(--accent-cyan)" />}>
+      <p>{data ? `${data.rain_24h_mm} mm expected in 24 hours. From ${data.source}, ${new Date(data.fetched_at).toLocaleString()}.` : 'No forecast yet.'}</p>
+      <p className="dim">Real weather for the map area. It affects real disaster records only, never a simulation.</p>
+      <ErrorNote text={error || action.error} />
+      <button className="btn-secondary" disabled={action.busy} onClick={() => action.run(() => request('/weather/refresh', 'POST')).then(reload)}>Get the latest forecast</button>
+    </Panel>
+  );
+}
+
+function OutsideNews() {
+  const [result, setResult] = useState<NewsRefresh>();
+  const { busy, error, run } = useAction();
+  return (
+    <Panel title="Outside news">
+      <p className="dim">Reads public disaster feeds and sends matching items to the news agent.</p>
+      <button className="btn-secondary" disabled={busy} onClick={() => run(async () => setResult(await request<NewsRefresh>('/news/refresh', 'POST')))}>Check outside news</button>
+      <ErrorNote text={error} />
+      {result && <p className="note" role="status">Read {result.items_read} items, added {result.added} new ones that mention {result.keywords.join(' or ')}. {result.failed.join(' ')}</p>}
+    </Panel>
   );
 }
 

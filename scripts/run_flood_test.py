@@ -76,7 +76,7 @@ def official_turn(gov: httpx.Client, decisions: list, final: bool) -> bool:
     ready = [r for r in pending if not r["content"]["gaps"]]
     if ready:
         rec = ready[0]
-        approve = not (rec["sos_request_id"] and sos[rec["sos_request_id"]]["emergency_type"] == REJECT_TYPE)
+        approve = not (rec["kind"] == "SOS_RESPONSE" and sos[rec["sos_request_id"]]["emergency_type"] == REJECT_TYPE)
         res = gov.post(f"/recommendations/{rec['id']}/decision",
                        json={"approve": approve, "note": "" if approve else "Handled by the local ward office"})
         plan = rec["content"]
@@ -164,6 +164,7 @@ def main() -> int:
                 time.sleep(STEP_SECONDS)
             elif not official_turn(gov, decisions, final=True):
                 break
+        flooded_now = {f["name"] for k in ("hospitals", "shelters") for f in gov.get("/situation").json()[k] if f["flooded"]}
         rejected_twice = gov.post(f"/recommendations/{decisions[0]['recommendation']}/decision", json={"approve": True}).status_code
 
         with SessionLocal() as db:
@@ -194,6 +195,15 @@ def main() -> int:
               all((f"RECOMMENDATION_{r.status}", r.id) in logged for r in recs.values() if r.status in ("APPROVED", "REJECTED"))
               and all(("ALERT_ISSUED", a.recommendation_id) in logged for a in alerts), f"{len(audit)} entries")
         check("Nobody was sent to a flooded hospital or shelter", not any(d["flooded_target"] for d in decisions))
+        heading_to = {}
+        for r in sorted((r for r in recs.values() if r.status == "APPROVED" and r.sos_request_id), key=lambda r: r.id):
+            plan = json.loads(r.content)
+            for place in ("hospital", "shelter"):
+                if plan.get(place):
+                    heading_to[r.sos_request_id, place] = plan[place]["name"]
+        risky = [k for k, name in heading_to.items() if name in flooded_now and sos[k[0]].status == "DISPATCHED"]
+        check("No open response still points to a place that flooded later", not risky,
+              f"{sum(r.kind == 'REDIRECT' and r.status == 'APPROVED' for r in recs.values())} redirects approved")
         check("No shelter over capacity, no negative stock", all(s.occupancy <= s.capacity for s in shelters)
               and all(min(h.available_beds, h.icu_capacity, h.ambulances, h.medical_kits) >= 0 for h in hospitals))
         check("A second decision on the same recommendation was refused", rejected_twice == 409, f"HTTP {rejected_twice}")

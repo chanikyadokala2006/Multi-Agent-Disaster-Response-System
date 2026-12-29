@@ -1,5 +1,8 @@
 # Only packages the code imports. Celery, Redis, LangChain, pandas and similar were removed because nothing used them.
+alembic==1.20.1
+defusedxml==0.7.1
 fastapi==0.170.1
+httpx==0.29.0
 langgraph==1.3.6
 SQLAlchemy==2.1.10
 uvicorn==0.58.0

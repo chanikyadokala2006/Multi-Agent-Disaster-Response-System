@@ -217,6 +217,7 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--border
 .pin { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; color: #fff; font-weight: 700; font-size: 13px; line-height: 20px; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .leaflet-popup-content { color: #0f172a; }
 .legend { margin-top: 8px; font-size: 0.8rem; color: var(--text-muted); }
+a { color: var(--accent-cyan); }
 .danger { color: #fb7185; }
 button { font-family: inherit; }
 .legend span { margin-left: 8px; }

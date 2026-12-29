@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explain, isShort, planSteps, recTitle, words } from './logic';
+import { explain, isShort, planSteps, recTitle, redirectSteps, words } from './logic';
 import type { Plan, Recommendation } from './types';
 
 const plan: Plan = {
@@ -38,4 +38,12 @@ it('explains an agent finding in plain lines', () => {
     route: { path: [], distance_km: 3, flooded_km: 1 } })).toEqual([
     ['Score', '95'], ['Score parts', 'severity CRITICAL +70, type MEDICAL +15'], ['Needs boat', 'yes'], ['Team', 'none'],
     ['Route', '3 km, 1 km of it flooded']]);
+});
+
+it('describes a redirect, including when no new place exists', () => {
+  const base = { score: 101, gaps: [], shelter_people: 2, hospital_route: null, shelter_route: null, from_hospital: null, hospital: null };
+  const from_shelter = { id: 1, name: 'Riverbank School' };
+  expect(redirectSteps({ ...base, from_shelter, shelter: { id: 3, name: 'College Campus' } })).toEqual([
+    'Tell them not to go to Riverbank School, which is now flooded', 'Hold 2 place(s) at College Campus']);
+  expect(redirectSteps({ ...base, from_shelter, shelter: null })).toHaveLength(1);
 });

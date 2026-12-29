@@ -1,32 +1,60 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect
 
 from app.api.routes import router
 from app.config import settings
-from app.db import Base, SessionLocal, engine
+from app.db import SessionLocal, engine
 from app.security import user_for_token
-from app.services import scenario
+from app.services import privacy, scenario
+from app.services.external import ServiceDown
 from app.services.realtime import hub
 from app.services.workflow import Conflict
 
+log = logging.getLogger(__name__)
+
 
 def prepare() -> None:
-    Base.metadata.create_all(engine)
+    config = Config(Path(__file__).resolve().parents[1] / "alembic.ini")
+    tables = inspect(engine).get_table_names()
+    if "users" in tables and "alembic_version" not in tables:  # a database made by the first version
+        command.stamp(config, "0001")
+    command.upgrade(config, "head")
     with SessionLocal() as db:
         scenario.seed(db)
         scenario.recover(db)
+
+
+def daily_cleanup() -> None:
+    with SessionLocal() as db:
+        privacy.anonymise_old_requests(db)
+
+
+async def every_day() -> None:
+    while True:
+        try:
+            await run_in_threadpool(daily_cleanup)
+        except Exception:
+            log.exception("The daily clean-up failed and will run again tomorrow")
+        await asyncio.sleep(24 * 3600)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     hub.loop = asyncio.get_running_loop()
     await run_in_threadpool(prepare)
+    cleanup = asyncio.create_task(every_day())
     yield
+    cleanup.cancel()
     scenario.stop_all()
 
 
@@ -42,6 +70,7 @@ def _error(status: int):
 
 
 app.add_exception_handler(Conflict, _error(409))
+app.add_exception_handler(ServiceDown, _error(502))
 app.add_exception_handler(LookupError, _error(404))
 app.add_exception_handler(PermissionError, _error(403))
 

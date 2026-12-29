@@ -10,12 +10,12 @@
 | FR-04 SOS requests | Built | |
 | FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals and rescue teams. |
 | FR-06 Hospital capacity | Built | Beds, ICU, ambulances and medical kits. |
-| FR-07 Shelter capacity | Partly | Places are held on approval. There is no form to edit a shelter by hand. |
-| FR-08 Severity assessment | Built | Fixed scoring rules. |
-| FR-09 Shelters and routes | Partly | Real shortest-path search, but over simulated roads. |
+| FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
+| FR-08 Severity assessment | Built | Fixed scoring rules. Uses the rain forecast for real disaster records. |
+| FR-09 Shelters and routes | Built | Shortest-path search. Uses real roads after `download_roads.py` is run, otherwise a simulated grid. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
-| FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. No language model. |
+| FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. No language model. Reads public feeds. |
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
 | FR-15 Approval | Built | |
@@ -32,21 +32,22 @@
 6. **Unmet needs.** If a plan is missing something, such as a free boat, the official must tick a box to accept it.
 7. **News.** The agent can say corroborated, unverified or disputed. Only an official can say verified or false (Chapter 3.10).
 8. **Scores.** All scores and limits are prototype values, not official emergency standards. They are at the top of `backend/app/agents/specialists.py`.
-9. **Flood shape.** A flood is a circle. Flooded roads need a boat and cost six times their length.
+9. **Places that flood after approval.** The agents recommend a new hospital or shelter, and the official approves the change. The new route starts from the original SOS location, because the app does not track people on the move.
+10. **Old data.** After 30 days, finished requests lose their note and exact location. The period is a guess; NFR-12 asks for a policy but gives no number. Requests still marked dispatched are kept.
+11. **Wrong passwords.** Five wrong tries block that account from that address for five minutes.
+12. **Flood shape.** A flood is a circle. Flooded roads need a boat and cost six times their length.
 
 ## Differences from Chapter 3
 
 - Agents use fixed rules, not a language model. Results are repeatable and need no API key.
 - Without Docker the database is SQLite. The backend tests also pass on PostgreSQL 16.
-- Locations are latitude and longitude columns, not PostGIS geometry.
-- Tables are created at startup. Alembic migrations are not set up.
+- Without Docker there is no PostGIS, so the same location checks run in Python. A test confirms both give the same answers.
 
 ## Not built yet
 
-- PostGIS and Alembic.
-- Real weather, road and news services.
-- Re-checking plans that were already approved. For example, a hospital that floods after a patient was sent there raises no warning.
-- Limits on repeated login attempts, and a data retention policy (NFR-12).
+- A language model for the agents. Chapter 3 makes it optional, and it would need an API key.
+- Text messages or phone notifications. Alerts appear inside the app.
+- Closed roads other than flooded ones.
 - The app must run as a single server process.
 
 ## What changed from the first version
