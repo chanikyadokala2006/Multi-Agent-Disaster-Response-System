@@ -15,7 +15,7 @@
 | FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. One-way streets are ignored. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
-| FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. No language model. Reads public feeds. |
+| FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. With a key, an AI agent also reads the report. It cannot overturn a conflict that the rules found. Reads public feeds. |
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
 | FR-15 Approval | Built | |
@@ -39,9 +39,18 @@
 
 ## Differences from Chapter 3
 
-- Agents use fixed rules, not a language model. Results are repeatable and need no API key.
+- The agents reason with an AI model when a key is set, and always sit on top of fixed rules. The rules answer at once, check every AI choice, and take over if the AI service fails.
 - Without Docker the database is SQLite. The backend tests also pass on PostgreSQL 16.
 - Without Docker there is no PostGIS, so the same location checks run in Python. A test confirms both give the same answers.
+
+## How the AI team works
+
+1. **Coordinator.** Reads the request and chooses which specialists to ask, with a question for each. After their answers it can ask one more round, then it writes the advice.
+2. **Specialists.** Rescue, medical, evacuation and supplies work in parallel in LangGraph. Each one chooses its tools and gives a choice with a reason. The tools can only read.
+3. **Safety rules.** A choice is used only if it is on the rules' list of safe options. Refused choices are shown to the official.
+4. **Official.** If the AI team changes a plan, the old one can no longer be approved.
+5. **Untrusted text.** Messages from the public are marked as information, not instructions. Even if a message fooled an agent, the agent could only pick from safe options or raise a priority.
+6. **Limits.** Each request gets at most three reviews, so changing conditions cannot use up the free plan.
 
 ## How the screen helps the official decide
 
@@ -52,7 +61,8 @@
 
 ## Not built yet
 
-- A language model for the agents. Chapter 3 makes it optional, and it would need an API key.
+- An AI agent for the severity of a disaster. That one still uses fixed scores.
+- A measurement of how good the AI agents' advice is. The automatic tests use a scripted model, so they check the program, not the quality of a real model.
 - Text messages or phone notifications. Alerts appear inside the app.
 - Closed roads other than flooded ones.
 - The app must run as a single server process.

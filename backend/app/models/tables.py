@@ -157,6 +157,17 @@ class Recommendation(Base):
     decision_note: Mapped[str] = mapped_column(String(500), default="")  # GUESS
 
 
+class AIReview(Base):  # GUESS: what the AI team said about a request or a news report, and what it chose
+    __tablename__ = "ai_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sos_request_id: Mapped[int | None] = mapped_column(ForeignKey("sos_requests.id"), index=True)
+    news_id: Mapped[int | None] = mapped_column(ForeignKey("news_reports.id"), index=True)
+    model: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(20))  # DONE or FAILED
+    content: Mapped[str] = mapped_column(Text)  # JSON
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Alert(Base):
     __tablename__ = "alerts"
     id: Mapped[int] = mapped_column(primary_key=True)

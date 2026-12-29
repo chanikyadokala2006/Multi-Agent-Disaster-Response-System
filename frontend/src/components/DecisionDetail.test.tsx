@@ -39,9 +39,22 @@ it('needs a reason to reject and an accepted gap to approve', () => {
   expect(button('Reject').disabled).toBe(false);
 });
 
-it('warns and pauses approval when the plan changes while it is open', () => {
+it('warns and pauses approval when the plan changes while it is open', async () => {
   const view = render(<DecisionDetail rec={rec([])} all={[]} onDone={() => {}} />);
   view.rerender(<DecisionDetail rec={rec([], 12)} all={[]} onDone={() => {}} />);
   expect(screen.getByRole('status').textContent).toContain('updated this plan');
   expect(button('Approve').disabled).toBe(true);
+  view.rerender(<DecisionDetail rec={rec([], 12)} all={[]} onDone={() => {}} />); // a refresh must not leave it stuck
+  await new Promise((r) => setTimeout(r, 1600));
+  expect(button('Approve').disabled).toBe(false);
+});
+
+it('shows what the AI agents advised, changed and were not allowed to do', () => {
+  const plan = rec([]);
+  if (plan.kind !== 'SOS_RESPONSE') throw new Error('wrong kind');
+  plan.content.ai = { service: 'Groq', summary: 'Send Boat Team 2.', changed: ['Team: Boat Team 2 instead of Boat Team 1'], refused: ['Riverbank School was suggested but not used'], agents: {} };
+  render(<DecisionDetail rec={plan} all={[]} onDone={() => {}} />);
+  expect(screen.getByText('Send Boat Team 2.')).toBeTruthy();
+  expect(screen.getByText(/instead of Boat Team 1/)).toBeTruthy();
+  expect(screen.getByText(/stopped by the safety rules/)).toBeTruthy();
 });

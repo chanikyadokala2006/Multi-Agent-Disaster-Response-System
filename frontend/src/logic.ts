@@ -1,4 +1,4 @@
-import type { Hospital, Plan, Recommendation, Redirect, Role, Shelter, Sos } from './types';
+import type { AiStatus, Hospital, Plan, Recommendation, Redirect, Role, Shelter, Sos } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -89,6 +89,15 @@ function shortages(items: string[]): string {
     byPlace.set(place, [...(byPlace.get(place) ?? []), what]);
   }
   return byPlace.size ? `Running short. ${[...byPlace].map(([place, what]) => `${place}: ${what.join(', ')}`).join('. ')}.` : 'No shortages.';
+}
+
+/** Where a plan without AI reasons comes from, and whether AI reasons are on the way. */
+export function aiState(ai: AiStatus, sosId: number): string {
+  if (!ai.enabled) return 'This plan comes from fixed rules. No AI key is set.';
+  if (ai.finished_with.includes(sosId)) return 'This plan comes from the rules. The AI agents have used all their tries for this request.';
+  if (ai.state === 'error') return `This plan comes from the rules. ${ai.message}`;
+  return ai.sos_id === sosId ? 'The AI agents are checking this plan now. You can already use the rules\' plan below.'
+    : 'Waiting for the AI agents. You can already use the rules\' plan below.';
 }
 
 type Finding = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any

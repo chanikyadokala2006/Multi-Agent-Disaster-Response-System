@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.agents.coordinator import CoordinatorAgent
-from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
+from app.models.tables import (AIReview, Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                SOSRequest, Shelter, User, now)
 from app.services import spatial
 from app.services.realtime import hub
@@ -76,6 +76,8 @@ def save_plan(db: Session, kind: str, plan: dict, reason: str, sos_id=None, disa
     """Store a new pending plan, replacing an older pending one if the decision changed."""
     old = pending(db, kind=kind, sos_request_id=sos_id, disaster_id=disaster_id)
     if old and decision_key(json.loads(old[-1].content)) == decision_key(plan):
+        if plan.get("ai") and json.loads(old[-1].content).get("ai") != plan["ai"]:
+            _explain(db, old[-1], plan)  # same decision, so it stays open and only gains the AI team's reasons
         return None
     if kind != "SOS_RESPONSE":  # do not ask again for something the official has just turned down
         last = db.scalar(select(Recommendation).where(Recommendation.status.in_(("APPROVED", "REJECTED")))
@@ -99,9 +101,35 @@ def save_plan(db: Session, kind: str, plan: dict, reason: str, sos_id=None, disa
     return combined
 
 
+def _explain(db: Session, rec: Recommendation, plan: dict) -> None:
+    rec.content = json.dumps({k: v for k, v in plan.items() if k != "findings"})
+    for row in db.scalars(select(Recommendation).where(Recommendation.parent_id == rec.id)):
+        if row.agent_name in plan["findings"]:
+            row.content = json.dumps(plan["findings"][row.agent_name])
+
+
+def basis(plan: dict) -> list:
+    """What the AI team's reasons depend on. If this changes, the reasons are out of date."""
+    return [plan["needs_boat"], plan["gaps"], *(plan[k] and plan[k]["id"] for k in ("team", "hospital", "shelter", "kit_from"))]
+
+
+def ai_review(db: Session, sos_id: int) -> dict:
+    row = db.scalar(select(AIReview).where(AIReview.sos_request_id == sos_id, AIReview.status == "DONE")
+                    .order_by(AIReview.id.desc()).limit(1))
+    return json.loads(row.content) if row else {}
+
+
+def sos_facts(db: Session, sos: SOSRequest) -> dict:
+    """The request as the agents see it, with the AI team's choices if it has made any."""
+    return {**as_dict(sos), "ai": ai_review(db, sos.id).get("choices", {})}
+
+
 def plan_sos(db: Session, sos: SOSRequest, reason: str, state: dict | None = None) -> None:
     state = state or shared_state(db)
-    plan = coordinator.orchestrate("SOS_RESPONSE", {**state, "sos": as_dict(sos)})
+    plan = coordinator.orchestrate("SOS_RESPONSE", {**state, "sos": sos_facts(db, sos)})
+    review = ai_review(db, sos.id)
+    if review and review["basis"] == basis(plan):
+        plan["ai"] = review["ai"]
     # What the agents saw, so a decision can be traced later (NFR-09)
     plan["inputs"] = {
         "sos": {k: getattr(sos, k) for k in ("id", "lat", "lon", "emergency_type", "severity", "people")},
@@ -136,7 +164,7 @@ def plan_redirect(db: Session, sos: SOSRequest, reason: str, state: dict, floode
     current = destination(db, sos)
     moves = {p: current[f"{p}_needed"] and (current[p] is None or current[p]["id"] in flooded[p])
              for p in ("hospital", "shelter")}
-    found = coordinator.orchestrate("REDIRECT", {**state, "sos": as_dict(sos)}) if any(moves.values()) else None
+    found = coordinator.orchestrate("REDIRECT", {**state, "sos": sos_facts(db, sos)}) if any(moves.values()) else None
     if found:
         medical, evac = found["findings"]["MedicalAgent"], found["findings"]["EvacuationAgent"]
         new = {"hospital": medical.get("hospital") if moves["hospital"] else None,

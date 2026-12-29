@@ -1,6 +1,6 @@
 # Multi-Agent Disaster Response System
 
-A university prototype. Six agents recommend how to respond to a disaster, and a government official approves or rejects every recommendation. It is a multi-agent system that helps the person in charge decide faster. The people, hospitals and shelters are invented. Do not use it for real emergencies.
+A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The people, hospitals and shelters are invented. Do not use it for real emergencies.
 
 ## Run it on a Mac (no Docker needed)
 
@@ -19,6 +19,25 @@ If you cloned the code from GitHub instead of using the zip, build the website f
 | News | news@demo.local | demo1234 |
 
 These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before the first run to change the password. To start again with fresh data, stop the app and delete `backend/disaster.db`.
+
+## Turn on the AI agents
+
+Without a key, the app works with its fixed rules only. To let the agents reason with an AI model:
+
+1. Make a free key at [console.groq.com/keys](https://console.groq.com/keys). No bank card is needed.
+2. Stop the app with Control+C, then run `bash start.sh key` and paste the key. Nothing shows while you paste. It is saved in the `.env` file on your computer. Never share it or put it on GitHub.
+3. The same command checks that the AI models answer. Then run `bash start.sh` again.
+
+What happens with a key:
+
+- The rules make a plan at once. The AI agents then review it in the background, most urgent request first.
+- The coordinator agent reads the request and decides which specialists to ask. Each one picks its tools, such as listing teams or finding roads, chooses, and explains why.
+- A choice is used only if the rules find it safe: a free team that can reach the place, a dry hospital with a bed, a dry shelter with room. The AI can raise a priority but not lower it.
+- **Ask the agents** on the Decisions page answers questions such as "What should I decide first?"
+
+Groq's free plan allowed 100 calls a day for each model in December 2026. The app shares the work between three models. One full test flood makes about 100 calls, so expect two or three full runs a day. After that the rules take over until the limit resets. To use another service, see `.env.example`.
+
+The text of each request goes to the AI service. Names, exact locations, e-mail addresses and phone numbers are left out, but a name typed inside the message would be sent. Use invented requests only.
 
 ## Five-minute demo
 
@@ -46,11 +65,11 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 
 Road data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright).
 
-Citizen names, notes and locations are never sent to these services. The browser does load map pictures from OpenStreetMap.
+Citizen names, notes and locations are never sent to these three services. The AI service, if you turn it on, gets the request text as described above. The browser does load map pictures from OpenStreetMap.
 
 ## Settings
 
-Set these before starting: `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
+Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
 
 ## Tests
 
@@ -66,7 +85,8 @@ The last one runs the flood end to end and writes `results/flood_test.md`.
 
 | Folder | What it holds |
 |---|---|
-| `backend/app/agents` | The six agents and the LangGraph coordinator |
+| `backend/app/agents` | The AI team (`reasoning.py`), the AI client (`llm.py`), and the rules and tools (`specialists.py`, `coordinator.py`) |
+| `backend/app/services/ai_review.py` | Runs the AI team in the background and checks its choices |
 | `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
 | `backend/app/services/external.py` | Weather and news services |
 | `backend/migrations` | Database changes, applied at startup |

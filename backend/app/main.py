@@ -11,11 +11,12 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect
 
+from app.agents.llm import BadAnswer, ModelDown
 from app.api.routes import router
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.security import user_for_token
-from app.services import privacy, scenario
+from app.services import ai_review, privacy, scenario
 from app.services.external import ServiceDown
 from app.services.realtime import hub
 from app.services.workflow import Conflict
@@ -53,7 +54,9 @@ async def lifespan(_: FastAPI):
     hub.loop = asyncio.get_running_loop()
     await run_in_threadpool(prepare)
     cleanup = asyncio.create_task(every_day())
+    ai_review.start()
     yield
+    ai_review.stop()
     cleanup.cancel()
     scenario.stop_all()
 
@@ -70,7 +73,8 @@ def _error(status: int):
 
 
 app.add_exception_handler(Conflict, _error(409))
-app.add_exception_handler(ServiceDown, _error(502))
+for down in (ServiceDown, ModelDown, BadAnswer):
+    app.add_exception_handler(down, _error(502))
 app.add_exception_handler(LookupError, _error(404))
 app.add_exception_handler(PermissionError, _error(403))
 

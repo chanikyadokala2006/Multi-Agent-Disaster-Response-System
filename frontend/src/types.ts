@@ -25,7 +25,7 @@ export interface Plan {
   team: (Named & { distance_km: number }) | null;
   hospital: (Named & { bed_field: string }) | null; ambulance_from: Named | null; hospital_route: Route | null;
   shelter: Named | null; shelter_people: number; shelter_route: Route | null; kit_from: Named | null;
-  shortages: string[]; gaps: string[];
+  shortages: string[]; gaps: string[]; ai?: AiAdvice;
 }
 export interface Assessment {
   score: number; score_parts: Record<string, number>; severity: Severity; current_severity: Severity;
@@ -39,6 +39,14 @@ export interface Redirect {
   score: number; gaps: string[]; shelter_people: number;
   from_hospital: Named | null; hospital: (Named & { bed_field: string }) | null; hospital_route: Route | null;
   from_shelter: Named | null; shelter: Named | null; shelter_route: Route | null;
+}
+/** What the AI team said about a plan. Missing when there is no key, or when conditions changed since. */
+export interface AiAdvice {
+  service: string; summary: string; changed: string[]; refused: string[];
+  agents: Record<string, { question: string; tools: string[]; reason: string }>;
+}
+export interface AiStatus {
+  enabled: boolean; service: string | null; state: 'idle' | 'working' | 'error'; message: string; sos_id: number | null; finished_with: number[];
 }
 export interface Overview {
   brief: { level: 'critical' | 'high'; text: string }[]; decided_24h: number; median_decision_seconds: number | null;

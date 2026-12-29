@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentSays, duration, explain, isShort, planSteps, recKey, recTitle, redirectSteps, rivals, words } from './logic';
+import { agentSays, aiState, duration, explain, isShort, planSteps, recKey, recTitle, redirectSteps, rivals, words } from './logic';
 import type { Plan, Recommendation } from './types';
 
 const plan: Plan = {
@@ -67,3 +67,11 @@ it('says what each agent found, including failures and gaps', () => {
 });
 
 it('writes short durations', () => expect([5, 90, 3900].map(duration)).toEqual(['5 s', '2 min', '1 h 5 min']));
+
+it('says where a plan without AI reasons comes from', () => {
+  const ai = { enabled: true, service: 'Groq', state: 'idle' as const, message: '', sos_id: 4, finished_with: [5] };
+  expect(aiState({ ...ai, enabled: false }, 4)).toContain('No AI key');
+  expect(aiState(ai, 4)).toContain('checking this plan now');
+  expect(aiState(ai, 5)).toContain('all their tries');
+  expect(aiState({ ...ai, state: 'error', message: 'Free limit.' }, 6)).toContain('Free limit.');
+});

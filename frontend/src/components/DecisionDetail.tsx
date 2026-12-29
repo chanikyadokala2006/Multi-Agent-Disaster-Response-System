@@ -1,35 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { request, useAction, useData } from '../api';
-import { agentSays, explain, people, recKey, recLevel, recSteps, recTitle, rivals, words } from '../logic';
-import type { Recommendation, Sos } from '../types';
+import { agentSays, aiState, explain, people, recKey, recLevel, recSteps, recTitle, rivals, words } from '../logic';
+import type { AiStatus, Recommendation, Sos } from '../types';
 import { Badge, ErrorNote } from './ui';
 
-interface Props { rec: Recommendation; all: Recommendation[]; sos?: Sos; onDone: () => void }
+interface Props { rec: Recommendation; all: Recommendation[]; sos?: Sos; ai?: AiStatus; onDone: () => void }
 
 /** One decision: what will happen, what is missing, what each agent found, and the two buttons. */
-export default function DecisionDetail({ rec, all, sos, onDone }: Props) {
+export default function DecisionDetail({ rec, all, sos, ai, onDone }: Props) {
   const [note, setNote] = useState('');
   const [accept, setAccept] = useState(false);
   const [changed, setChanged] = useState(false);
   const [settling, setSettling] = useState(false);
   const { busy, error, run } = useAction();
   const { data: findings } = useData<Record<string, object>>(`/recommendations/${rec.id}/agents`);
-  const shown = useRef({ key: recKey(rec), id: rec.id });
+  const key = recKey(rec);
+  const shown = useRef({ key, id: rec.id });
 
   // If the agents replace the plan while it is open, say so and pause the button, so nobody approves it unread.
   useEffect(() => {
     const before = shown.current;
-    shown.current = { key: recKey(rec), id: rec.id };
+    shown.current = { key, id: rec.id };
     if (before.id === rec.id) return;
     setAccept(false);
-    if (before.key !== shown.current.key) { setNote(''); setChanged(false); return; }
+    if (before.key !== key) { setNote(''); setChanged(false); setSettling(false); return; }
     setChanged(true);
     setSettling(true);
     const timer = setTimeout(() => setSettling(false), 1500);
     return () => clearTimeout(timer);
-  }, [rec]);
+  }, [rec.id, key]); // not `rec`: a refresh of the same plan must not cancel the timer
 
   const { gaps } = rec.content;
+  const advice = rec.kind === 'SOS_RESPONSE' ? rec.content.ai : undefined;
   const others = rivals(rec, all);
   const decide = (approve: boolean) =>
     run(() => request(`/recommendations/${rec.id}/decision`, 'POST', { approve, note, accept_gaps: accept })).then(onDone);
@@ -41,7 +43,11 @@ export default function DecisionDetail({ rec, all, sos, onDone }: Props) {
         <Badge value={recLevel(rec)} />
       </div>
       {sos && <p className="quote">{sos.note || 'No details given.'} <span className="dim">Reported as {words(sos.severity).toLowerCase()}.</span></p>}
-      {changed && <p className="note note-warn" role="status">Conditions changed and the agents updated this plan. Check it again.</p>}
+      {changed && <p className="note note-warn" role="status">The agents updated this plan. Check it again.</p>}
+
+      {advice && <p className="advice">{advice.summary}</p>}
+      {advice && advice.refused.length > 0 && <p className="note note-warn">Part of this advice was stopped by the safety rules. {advice.refused.join('. ')}. Go by the list below.</p>}
+      {!advice && rec.kind === 'SOS_RESPONSE' && ai && <p className="dim">{aiState(ai, rec.sos_request_id!)}</p>}
 
       <h4>If you approve</h4>
       <ul className="steps">{recSteps(rec).map((s) => <li key={s}>{s}</li>)}</ul>
@@ -66,11 +72,25 @@ export default function DecisionDetail({ rec, all, sos, onDone }: Props) {
       <div className="agents">
         {findings && Object.entries(findings).map(([agent, finding]) => (
           <details key={agent}>
-            <summary><strong>{agent.replace('Agent', '')}</strong><span>{agentSays(agent, finding)}</span></summary>
-            <dl>{explain(finding).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            <summary><strong>{agent.replace('Agent', '')}</strong><span>{advice?.agents[agent]?.reason ?? agentSays(agent, finding)}</span></summary>
+            <dl>
+              {advice?.agents[agent] && <>
+                <div><dt>Was asked</dt><dd>{advice.agents[agent].question}</dd></div>
+                <div><dt>Looked at</dt><dd>{advice.agents[agent].tools.map((t) => words(t.replace(/^(list|read)_/, '')).toLowerCase()).join(', ') || 'only the request'}</dd></div>
+                <div><dt>Rules found</dt><dd>{agentSays(agent, finding)}</dd></div>
+              </>}
+              {explain(finding).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            </dl>
           </details>
         ))}
       </div>
+      {advice && (
+        <div className="dim">
+          {advice.changed.length > 0 && <p>The AI agents changed the rules' plan. {advice.changed.join('. ')}.</p>}
+          {advice.changed.length === 0 && <p>The AI agents agree with the rules' plan.</p>}
+          <p>Written by AI agents using {advice.service}. They can be wrong.</p>
+        </div>
+      )}
       {sos && <p className="dim">{people(sos.people)} at {sos.lat.toFixed(4)}, {sos.lon.toFixed(4)}</p>}
     </article>
   );

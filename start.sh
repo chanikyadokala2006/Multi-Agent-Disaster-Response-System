@@ -19,6 +19,8 @@ fi
 [ -d backend/.venv ] || "$PY" -m venv backend/.venv
 backend/.venv/bin/python -m pip install -q --disable-pip-version-check -r backend/requirements.txt
 
+if [ "$1" = "key" ]; then exec backend/.venv/bin/python scripts/ai_key.py; fi
+
 URL="http://localhost:${PORT:-8000}"
 echo "Open $URL in your browser. Press Control+C here to stop."
 cd backend

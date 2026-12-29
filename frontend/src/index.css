@@ -241,6 +241,13 @@ button { font-family: inherit; }
 .decision h4 { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-top: 18px; }
 .decision .steps { font-size: 1rem; }
 .quote { font-size: 0.95rem; }
+.advice { border-left: 3px solid var(--accent-cyan); padding-left: 12px; font-size: 1rem; }
+.ask { padding: 14px 20px; }
+.ask form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ask label { font-weight: 600; margin: 0; }
+.ask input { flex: 1 1 260px; width: auto; }
+.ask > div { margin-top: 12px; }
+.ask p + p { margin-top: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .actions .grow { flex: 1 1 150px; }
 .actions .grow { display: block; }

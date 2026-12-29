@@ -6,11 +6,11 @@ one kilometre, and exact points are removed from the stored recommendations.
 import json
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.tables import Recommendation, SOSRequest, now
+from app.models.tables import AIReview, Recommendation, SOSRequest, now
 from app.services.workflow import audit
 
 FINISHED = ("RESOLVED", "REJECTED", "CLOSED")
@@ -18,7 +18,7 @@ FINISHED = ("RESOLVED", "REJECTED", "CLOSED")
 
 def _blur(value):
     if isinstance(value, dict):
-        return {k: _blur(v) for k, v in value.items() if k not in ("path", "lat", "lon")}
+        return {k: _blur(v) for k, v in value.items() if k not in ("path", "lat", "lon", "ai")}
     return [_blur(v) for v in value] if isinstance(value, list) else value
 
 
@@ -28,6 +28,7 @@ def anonymise_old_requests(db: Session) -> int:
                                                    SOSRequest.status.in_(FINISHED))))
     for sos in old:
         sos.lat, sos.lon, sos.note, sos.anonymised = round(sos.lat, 2), round(sos.lon, 2), "", True
+        db.execute(delete(AIReview).where(AIReview.sos_request_id == sos.id))
         for rec in db.scalars(select(Recommendation).where(Recommendation.sos_request_id == sos.id)):
             rec.content = json.dumps(_blur(json.loads(rec.content)))
     if old:

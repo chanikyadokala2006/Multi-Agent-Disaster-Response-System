@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ["DEMO_PASSWORD"] = "demo1234"
+os.environ["AI_API_KEY"] = ""  # the test measures the rules, so its results are the same every time
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{Path(tempfile.mkdtemp()).as_posix()}/flood.db"
 sys.path.insert(0, str(ROOT / "backend"))
 

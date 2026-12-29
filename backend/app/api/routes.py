@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.agents.specialists import EvacuationAgent
 from app.api import limits
+from app.config import settings
 from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                SOSRequest, Shelter, SimulationEvent, SimulationRun, User)
 from app.security import check_password, close_session, hash_password, open_session, user_for_token
-from app.services import external, scenario, spatial, workflow
+from app.services import ai_review, external, scenario, spatial, workflow
 from app.services.geo import ROADS, in_area
 from app.services.realtime import hub
 
@@ -324,6 +325,26 @@ def update_disaster(disaster_id: int, body: DisasterUpdate, db: Db, user: Offici
 @router.get("/overview")
 def overview(db: Db, _: Official):
     return workflow.overview(db)
+
+
+@router.get("/ai/status")
+def ai_status(db: Db, _: Official):
+    return ai_review.status(db)
+
+
+@router.get("/ai/enabled")
+def ai_enabled(_: AnyUser):
+    """Citizens are told when an outside AI service reads what they write."""
+    return {"enabled": settings.AI_ENABLED, "service": settings.AI_NAME}
+
+
+class Question(Body):
+    question: str = Field(min_length=2, max_length=500)
+
+
+@router.post("/ai/ask")
+def ask_agents(body: Question, _: Official):
+    return ai_review.ask(body.question)
 
 
 @router.get("/recommendations")

@@ -5,6 +5,8 @@ import tempfile
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tempfile.mkdtemp()}/test.db"
 os.environ["ROADS_FILE"] = "none"  # tests use the simulated roads, so results do not depend on map updates
 
+os.environ["AI_API_KEY"] = ""  # tests never call a real AI service
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text

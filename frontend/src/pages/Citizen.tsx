@@ -14,6 +14,7 @@ interface Advice { shelter: { name: string } | null; route: Route | null; gaps: 
 
 export default function Citizen() {
   const situation = useData<Situation>('/situation');
+  const { data: ai } = useData<{ enabled: boolean; service: string }>('/ai/enabled');
   const mine = useData<Sos[]>('/sos');
   const [place, setPlace] = useState<Point | null>(null);
   const [type, setType] = useState<(typeof TYPES)[number]>('EVACUATION');
@@ -55,7 +56,7 @@ export default function Citizen() {
             <Pick label="What is wrong?" value={type} options={TYPES} onChange={setType} />
             <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
             <NumberField label="People" value={people} min={1} max={50} onChange={setPeople} />
-            <label className="wide">Details<input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
+            <label className="wide">Details{ai?.enabled && <span className="dim"> An AI service ({ai.service}) reads this. Do not write names or phone numbers.</span>}<input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
             <button className="btn-danger wide" disabled={busy || !place}>Send SOS</button>
             <button type="button" className="btn-secondary" disabled={busy || !place} onClick={findShelter}><Home size={16} /> Find a shelter</button>
             <button type="button" className="btn-secondary" disabled={busy} onClick={locate}><LocateFixed size={16} /> Use my location</button>
