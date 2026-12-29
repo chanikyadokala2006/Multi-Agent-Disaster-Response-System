@@ -1,5 +1,6 @@
 import json
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -13,13 +14,14 @@ from app.db import Base, engine
 from app.main import app
 from app.models.tables import (Alert, AuditLog, Hospital, NewsReport, Recommendation, Shelter, SOSRequest,
                                WeatherReading, now)
-from app.services import external, privacy, spatial
-from app.services.geo import Roads, in_flood
+from app.services import external, privacy, scenario, spatial
+from app.services.geo import Roads, in_flood, km
 
 WEATHER = {"hourly": {"time": ["a", "b", "c"], "precipitation": [10.5, None, 50]}}
 RSS = """<?xml version="1.0"?><rss version="2.0"><channel><title>GDACS</title>
 <item><title>Green flood alert in India</title><description>Flood in India</description><link>https://www.gdacs.org/r?id=1</link></item>
 <item><title>Flood in Ecuador</title><description>x</description><link>https://www.gdacs.org/r?id=2</link></item>
+<item><title>Quake on the Southwest Indian Ridge</title><description>x</description><link>https://www.gdacs.org/r?id=3</link></item>
 <item><title>India, bad link</title><description>x</description><link>javascript:alert(1)</link></item>
 </channel></rss>"""
 
@@ -49,15 +51,21 @@ def outside(monkeypatch):
 
 @pytest.fixture
 def dispatched(client, gov, flood, send_sos, plans):
-    """A patient and family sent to places that are dry at 2.0 km but flooded at 2.8 km."""
-    client.put("/api/shelters/1", json={"capacity": 60, "occupancy": 60}, headers=gov)
+    """A patient and family sent to places that are dry at 1.0 km but flooded at 2.8 km."""
     client.patch(f"/api/disasters/{flood['id']}", json={"radius_km": 1.0}, headers=gov)
-    client.put("/api/shelters/1", json={"capacity": 60, "occupancy": 10}, headers=gov)
-    sos = send_sos(lat=17.745, lon=83.272).json()
+    others = [s for s in client.get("/api/situation", headers=gov).json()["shelters"] if s["id"] != 1]
+
+    def fill(full):  # while the others are full, Riverbank School is the only choice
+        for s in others:
+            body = {"capacity": s["capacity"], "occupancy": s["capacity"] if full else s["occupancy"]}
+            client.put(f"/api/shelters/{s['id']}", json=body, headers=gov)
+    fill(True)
+    sos = send_sos(lat=17.746, lon=83.279).json()
     [rec] = plans()
     assert rec["content"]["hospital"]["name"] == "Riverside Hospital"
     assert rec["content"]["shelter"]["name"] == "Riverbank School"
     assert decide(client, gov, rec).status_code == 200
+    fill(False)
     return sos
 
 
@@ -167,10 +175,15 @@ def test_a_broken_weather_service_changes_nothing(client, db, gov, flood, send_s
     assert send_sos().status_code == 201 and len(plans()) == 1
 
 
+def test_a_request_limit_is_explained(client, gov, outside):
+    outside["api.open-meteo.com"] = httpx.Response(429, json={"error": True, "reason": "limit"})
+    assert "request limit" in client.post("/api/weather/refresh", headers=gov).json()["detail"]
+
+
 def test_news_feed_is_filtered_checked_and_not_repeated(client, db, gov, outside):
     outside["www.gdacs.org"] = httpx.Response(200, text=RSS)
     result = client.post("/api/news/refresh", headers=gov).json()
-    assert (result["items_read"], result["added"]) == (3, 1)
+    assert (result["items_read"], result["added"]) == (4, 1)
     assert client.post("/api/news/refresh", headers=gov).json()["added"] == 0
     [report] = db.scalars(select(NewsReport))
     assert report.source == "gdacs.org" and report.verification_status == "CORROBORATED"
@@ -237,3 +250,11 @@ def test_road_file_format(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "ROADS_FILE", path)
     roads = Roads.load()
     assert roads.source == "OpenStreetMap" and roads.near[1] == [(0, 0), (2, 1)]
+
+
+def test_scenario_places_stand_next_to_real_roads():
+    data = json.loads((Path(__file__).resolve().parents[1] / "data" / "roads.json").read_text(encoding="utf-8"))
+    places = [row[1:3] for row in scenario.HOSPITALS + scenario.SHELTERS + scenario.TEAMS]
+    places += [(d["lat"], d["lon"]) for _, action, d in scenario.TIMELINE if action == "sos"]
+    for place in places:
+        assert min(km(place, tuple(p)) for p in data["points"]) < 0.2, place

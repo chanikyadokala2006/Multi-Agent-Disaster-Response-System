@@ -31,6 +31,3 @@ Thumbs.db
 # Local demo database
 *.db
 *.db-*
-
-# Downloaded road map
-backend/data/

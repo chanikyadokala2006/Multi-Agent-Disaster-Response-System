@@ -32,7 +32,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal, engine
 from app.models.tables import Alert, AuditLog, Hospital, Recommendation, Shelter, SOSRequest
-from app.services.geo import in_flood
+from app.services.geo import ROADS, in_flood
 
 PORT = int(os.environ.get("TEST_PORT", 8765))
 BASE = f"http://127.0.0.1:{PORT}/api"
@@ -87,7 +87,7 @@ def official_turn(gov: httpx.Client, decisions: list, final: bool) -> bool:
                           "minute_order": len(decisions) + 1})
         return True
     out = [s for s in sos.values() if s["status"] == "DISPATCHED"]
-    if out and any(r["sos_request_id"] for r in pending):  # free a team so waiting requests can be planned
+    if final and out and any(r["sos_request_id"] for r in pending):  # free a team so waiting requests can be planned
         gov.post(f"/sos/{min(s['id'] for s in out)}/resolve")
         return True
     if final and pending:  # nothing left to free: accept the gap on purpose
@@ -202,6 +202,7 @@ def main() -> int:
                 if plan.get(place):
                     heading_to[r.sos_request_id, place] = plan[place]["name"]
         risky = [k for k, name in heading_to.items() if name in flooded_now and sos[k[0]].status == "DISPATCHED"]
+        check("A place that flooded after approval was replaced", any(r.kind == "REDIRECT" and r.status == "APPROVED" for r in recs.values()))
         check("No open response still points to a place that flooded later", not risky,
               f"{sum(r.kind == 'REDIRECT' and r.status == 'APPROVED' for r in recs.values())} redirects approved")
         check("No shelter over capacity, no negative stock", all(s.occupancy <= s.capacity for s in shelters)
@@ -222,7 +223,7 @@ def main() -> int:
                 if a.details.startswith("{") and (json.loads(a.details).get("sos_request_id") == live_sos["id"]
                 or (a.action == "ALERT_ISSUED" and recs[json.loads(a.details)["recommendation_id"]].sos_request_id == live_sos["id"]))]
         result = {"started_utc": started.isoformat(timespec="seconds"), "commit": commit(), "database": engine.dialect.name,
-                  "python": platform.python_version(), "machine": f"{platform.system()} {platform.machine()}, {os.cpu_count()} cores",
+                  "python": platform.python_version(), "roads": ROADS.source, "machine": f"{platform.system()} {platform.machine()}, {os.cpu_count()} cores",
                   "checks": [{"check": n, "passed": ok, "detail": d} for n, ok, d in checks],
                   "sos_reply_ms": live_sos["reply_ms"],
                   "sos_to_recommendation_ms": {"median": round(statistics.median(to_plan), 1), "max": round(max(to_plan), 1)},
@@ -247,8 +248,8 @@ def main() -> int:
 def write_report(path: Path, r: dict) -> None:
     load, plan = r["load_test"], r["sos_to_recommendation_ms"]
     lines = ["# Flood scenario test results", "",
-             f"Run {r['started_utc']} UTC, commit {r['commit']}, {r['database']}, Python {r['python']}, {r['machine']}.", "",
-             "All places, people and events are simulated. A script played the official's part.", "", "## Checks", "",
+             f"Run {r['started_utc']} UTC, commit {r['commit']}, {r['database']}, {r['roads']} roads, Python {r['python']}, {r['machine']}.", "",
+             "The places, people and events are simulated. A script played the official's part.", "", "## Checks", "",
              "| Check | Result | Detail |", "|---|---|---|",
              *(f"| {c['check']} | {'Pass' if c['passed'] else 'FAIL'} | {c['detail']} |" for c in r["checks"]), "", "## Timing", "",
              f"- Reply to the citizen after sending an SOS: {r['sos_reply_ms']} ms (one request)",

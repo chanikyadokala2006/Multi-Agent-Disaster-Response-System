@@ -12,7 +12,7 @@
 | FR-06 Hospital capacity | Built | Beds, ICU, ambulances and medical kits. |
 | FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
 | FR-08 Severity assessment | Built | Fixed scoring rules. Uses the rain forecast for real disaster records. |
-| FR-09 Shelters and routes | Built | Shortest-path search. Uses real roads after `download_roads.py` is run, otherwise a simulated grid. |
+| FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. One-way streets are ignored. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
 | FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. No language model. Reads public feeds. |

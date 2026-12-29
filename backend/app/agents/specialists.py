@@ -172,7 +172,7 @@ class NewsAgent(Agent):
     def process(self, state):
         text, checks, conflicts = state["news"]["content"], [], []
         lower, disaster = text.lower(), state.get("disaster")
-        level = re.search(r"(\d+(?:\.\d+)?)\s*(?:m|metres|meters)\b", lower)
+        level = re.search(r"(?<!magnitude )\b(\d+(?:\.\d+)?)\s*(?:m|metres|meters)\b", lower)
         if level and disaster:
             claimed, known = float(level.group(1)), disaster["water_level_m"]
             ok = abs(claimed - known) <= NEWS_LEVEL_TOLERANCE_M

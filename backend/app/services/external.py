@@ -2,6 +2,7 @@
 
 Requests contain only the centre of the map area or a public feed address, never citizen data.
 """
+import re
 from datetime import timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -34,6 +35,10 @@ def _get(url: str, **params) -> bytes:
                 if len(body) > MAX_BYTES:
                     raise ServiceDown(f"{urlsplit(url).hostname} sent too much data")
             return body
+    except httpx.HTTPStatusError as error:
+        why = "has reached its request limit" if error.response.status_code == 429 else \
+            f"answered with error {error.response.status_code}"
+        raise ServiceDown(f"{urlsplit(url).hostname} {why}. Try again later. Saved data is still in use.") from error
     except httpx.HTTPError as error:
         raise ServiceDown(f"Could not reach {urlsplit(url).hostname}. Saved data is still in use.") from error
 
@@ -66,6 +71,8 @@ def refresh_weather(db: Session, user: User) -> WeatherReading:
 def refresh_news(db: Session, user: User) -> dict:
     """Read each RSS feed, keep items that mention a keyword, and have the news agent check them."""
     seen, added, failed = 0, 0, []
+    # Whole words only, so that "India" does not match "Indian Ocean"
+    wanted = re.compile(rf"\b({'|'.join(map(re.escape, settings.NEWS_KEYWORDS))})\b", re.IGNORECASE)
     for feed in settings.NEWS_FEEDS:
         host = urlsplit(feed).hostname.removeprefix("www.")
         try:
@@ -79,9 +86,9 @@ def refresh_news(db: Session, user: User) -> dict:
         for item in items:
             seen += 1
             title, detail, link = (" ".join((item.findtext(tag) or "").split()) for tag in ("title", "description", "link"))
-            content = f"{title}. {detail}"[:2000]
+            content = f"{title.rstrip('.')}. {detail}"[:2000]
             if not link.startswith(("https://", "http://")) or len(link) > 500 \
-                    or not any(word.lower() in content.lower() for word in settings.NEWS_KEYWORDS) \
+                    or not wanted.search(content) \
                     or db.scalar(select(NewsReport.id).where(NewsReport.url == link)):
                 continue
             report = NewsReport(source=host[:100], content=content, url=link)

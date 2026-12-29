@@ -42,7 +42,9 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 |---|---|---|
 | Rain forecast | Government, **Disasters and shelters**, **Get the latest forecast** | Open-Meteo, no key needed |
 | News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
-| Real roads | Run `backend/.venv/bin/python scripts/download_roads.py` once, then restart | OpenStreetMap, saved in `backend/data/roads.json` |
+| Real roads | Already included. To update them, run `backend/.venv/bin/python scripts/download_roads.py`, then restart | OpenStreetMap, in `backend/data/roads.json` |
+
+Road data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright).
 
 Citizen names, notes and locations are never sent to these services. The browser does load map pictures from OpenStreetMap.
 

@@ -3,6 +3,7 @@ import os
 import tempfile
 
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tempfile.mkdtemp()}/test.db"
+os.environ["ROADS_FILE"] = "none"  # tests use the simulated roads, so results do not depend on map updates
 
 import pytest
 from fastapi.testclient import TestClient

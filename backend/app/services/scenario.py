@@ -1,4 +1,7 @@
-"""Seed data and the controlled flood scenario. Every place, number and message here is simulated."""
+"""Seed data and the controlled flood scenario. Every place, number and message here is simulated.
+
+Places are invented but stand next to real roads, so that routes on the real map make sense.
+"""
 import threading
 
 from sqlalchemy import select, update
@@ -13,17 +16,17 @@ from app.services import workflow
 from app.services.realtime import hub
 
 HOSPITALS = [  # name, lat, lon, beds, ICU, ambulances, kits
-    ("Riverside Hospital", 17.752, 83.291, 12, 3, 2, 14),
-    ("Hilltop Hospital", 17.775, 83.255, 8, 2, 1, 3),
-    ("Eastgate Hospital", 17.712, 83.315, 5, 1, 2, 9)]
+    ("Riverside Hospital", 17.7458, 83.2932, 12, 3, 2, 14),
+    ("Hilltop Hospital", 17.7538, 83.2482, 8, 2, 1, 3),
+    ("Eastgate Hospital", 17.7119, 83.3148, 5, 1, 2, 9)]
 SHELTERS = [  # name, lat, lon, capacity, occupancy
-    ("Riverbank School", 17.744, 83.262, 60, 10),
-    ("Town Hall", 17.765, 83.285, 14, 6),
-    ("College Campus", 17.705, 83.255, 120, 20),
-    ("Sports Stadium", 17.775, 83.315, 200, 0)]
+    ("Riverbank School", 17.7439, 83.2622, 60, 10),
+    ("Town Hall", 17.7469, 83.3017, 14, 6),
+    ("College Campus", 17.7037, 83.2555, 120, 20),
+    ("Sports Stadium", 17.7488, 83.3137, 200, 0)]
 TEAMS = [("Boat Team 1", 17.750, 83.265, True), ("Boat Team 2", 17.725, 83.300, True),
-         ("Boat Team 3", 17.760, 83.300, True), ("Road Team 1", 17.710, 83.250, False),
-         ("Road Team 2", 17.770, 83.310, False)]
+         ("Boat Team 3", 17.7450, 83.2980, True), ("Road Team 1", 17.7077, 83.2482, False),
+         ("Road Team 2", 17.7480, 83.3110, False)]
 ACCOUNTS = [("Demo Official", "government@demo.local", "GOVERNMENT"), ("Demo Medic", "medical@demo.local", "MEDICAL"),
             ("Demo Citizen", "citizen@demo.local", "CITIZEN"), ("Demo Viewer", "news@demo.local", "NEWS")]
 SIM_EMAIL = "simulated-citizens@demo.local"
@@ -41,11 +44,11 @@ TIMELINE = [  # (simulated minute, action, data)
     (8, *_sos(17.738, 83.279, "MEDICAL", "HIGH", 2, "Elderly person with breathing trouble")),
     (10, "news", dict(source="District Control Room", content="Water level is 0.8 m near the river bridge.")),
     (15, *_sos(17.731, 83.281, "TRAPPED", "CRITICAL", 3, "Family on a roof, one person injured")),
-    (18, *_sos(17.758, 83.252, "SUPPLIES", "LOW", 6, "Need drinking water and first aid")),
+    (18, *_sos(17.7528, 83.2470, "SUPPLIES", "LOW", 6, "Need drinking water and first aid")),
     (25, "rise", dict(radius_km=2.0, water_level_m=1.9)),
     (28, *_sos(17.742, 83.264, "EVACUATION", "HIGH", 9, "School shelter is taking in water")),
     (30, "news", dict(source="Local social media", content="The dam broke, water is 5 m deep across the city!")),
-    (32, *_sos(17.747, 83.283, "MEDICAL", "CRITICAL", 1, "Heart patient, road is blocked")),
+    (32, *_sos(17.7441, 83.2825, "MEDICAL", "CRITICAL", 1, "Heart patient, road is blocked")),
     (35, "hospital", dict(name="Eastgate Hospital", available_beds=1, icu_capacity=0, ambulances=1)),
     (40, "rise", dict(radius_km=2.8, water_level_m=2.6)),
     (42, *_sos(17.728, 83.268, "TRAPPED", "CRITICAL", 5, "Bus stuck in flood water")),

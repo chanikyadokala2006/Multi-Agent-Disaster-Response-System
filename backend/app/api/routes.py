@@ -1,7 +1,8 @@
 import json
+from functools import lru_cache
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import IntegrityError
@@ -156,10 +157,13 @@ def situation(db: Db, user: AnyUser):
 
 @router.get("/roads")
 def roads(_: AnyUser):
-    """Where routes come from. Lines are sent only for the simulated grid; the map already shows real streets."""
-    simulated = ROADS.source == "simulated"
-    return {"source": ROADS.source,
-            "lines": [[ROADS.points[a], ROADS.points[b]] for a, b in ROADS.links] if simulated else []}
+    """The road network that routes are calculated on, so the map can show it."""
+    return Response(_roads_json(), media_type="application/json")
+
+
+@lru_cache
+def _roads_json() -> str:
+    return json.dumps({"source": ROADS.source, "lines": [[ROADS.points[a], ROADS.points[b]] for a, b in ROADS.links]})
 
 
 @router.get("/alerts")

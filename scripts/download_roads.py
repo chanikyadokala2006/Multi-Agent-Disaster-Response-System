@@ -8,6 +8,7 @@ go back to the simulated roads.
 """
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,7 @@ from app.config import settings
 from app.services.geo import EAST, NORTH, SOUTH, STEP, WEST
 
 SERVER = "https://overpass.private.coffee/api/interpreter"
+TRIES, WAIT_SECONDS = 4, 12  # the server asks for at least 10 seconds between requests
 KINDS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|road"
 QUERY = (f'[out:json][timeout:60];way[highway~"^({KINDS})(_link)?$"]'
          f"({SOUTH - STEP},{WEST - STEP},{NORTH + STEP},{EAST + STEP});out body;>;out skel qt;")
@@ -54,8 +56,13 @@ def build(elements: list[dict]) -> dict:
 
 def main() -> None:
     try:
-        answer = httpx.post(SERVER, data={"data": QUERY}, timeout=90,
-                            headers={"User-Agent": "disaster-response-student-prototype"})
+        for attempt in range(1, TRIES + 1):
+            answer = httpx.post(SERVER, data={"data": QUERY}, timeout=90,
+                                headers={"User-Agent": "disaster-response-student-prototype"})
+            if answer.status_code not in (429, 504) or attempt == TRIES:
+                break
+            print(f"The server is busy. Trying again in {WAIT_SECONDS} seconds.")
+            time.sleep(WAIT_SECONDS)
         answer.raise_for_status()
         elements = answer.json()["elements"]
     except (httpx.HTTPError, ValueError, KeyError) as error:

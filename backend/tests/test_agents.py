@@ -98,6 +98,7 @@ def test_real_rain_adds_to_real_disasters_only():
     ("Blog", "Stay safe everyone", "UNVERIFIED"),
     ("District Control Room", "Stay safe everyone", "CORROBORATED"),
     ("District Control Room", "The water is 5 m deep", "DISPUTED"),
+    ("Blog", "Earthquake, magnitude 5M", "UNVERIFIED"),
     ("Blog", "S1 is full", "DISPUTED"),
     ("Blog", "H1 is flooded", "DISPUTED")])
 def test_news_checks_claims_and_never_declares_truth(source, content, expected):
