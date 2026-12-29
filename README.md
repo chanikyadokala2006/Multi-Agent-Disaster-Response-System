@@ -1,109 +1,166 @@
-# Multi-Agent Disaster Response System 🛡️⚡
+# Multi-Agent Disaster Response System
 
-A full-stack, real-time autonomous multi-agent disaster response platform built for emergency simulation, resource distribution, and tactical coordination.
+A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The people, hospitals and shelters are invented. Do not use it for real emergencies.
 
----
+## Download and run it
 
-## 📥 1. Cloning & Repository Setup
+You need these three free programs. Install the normal version of each.
 
-### Clone the Repository
-```bash
-git clone https://github.com/YOUR_ORGANIZATION/YOUR_REPO_NAME.git
-cd "Multi Agent Disaster Response System"
+| Program | What it is for |
+|---|---|
+| [Git](https://git-scm.com/downloads) | Downloads the code and shares your changes |
+| [Python 3.13](https://www.python.org/downloads/) (3.11 or newer works) | Runs the app. On Windows, tick **Add python.exe to PATH** if the installer shows it |
+| [Node.js](https://nodejs.org/) (LTS version) | Builds the website |
+
+**On macOS 11, 12 or early 13**, the newest Node.js does not run. Install [Node.js 22](https://nodejs.org/en/download/archive/v22.22.0) instead.
+
+**Git on a Mac:** open Terminal and run `git --version`. If Git is missing, the Mac offers to install it.
+
+### Windows
+
+Open **Command Prompt** from the Start menu and run these lines one at a time:
+
+```bat
+git clone https://github.com/chanikyadokala2006/Multi-Agent-Disaster-Response-System.git
+cd Multi-Agent-Disaster-Response-System
+start.bat
 ```
 
-### Environment Configuration
-Copy the example environment file:
+In PowerShell, type `.\start.bat` instead of `start.bat`.
+
+### Mac
+
+Open **Terminal** and run these lines one at a time:
+
 ```bash
-cp .env.example .env
+git clone https://github.com/chanikyadokala2006/Multi-Agent-Disaster-Response-System.git
+cd Multi-Agent-Disaster-Response-System
+bash start.sh
 ```
 
----
+### Then, on both
 
-## 🐳 2. Running with Docker (Recommended for Group Setup)
+The first run needs the internet and takes a few minutes. When the window says so, open <http://localhost:8000> and log in with one of these accounts. Press Control+C in the window to stop the app.
 
-Ensure [Docker Desktop](https://www.docker.com/products/docker-desktop/) is installed and running.
+| Role | Email | Password |
+|---|---|---|
+| Government | government@demo.local | demo1234 |
+| Medical | medical@demo.local | demo1234 |
+| Citizen | citizen@demo.local | demo1234 |
+| News | news@demo.local | demo1234 |
 
-### Start All Services (Database + Backend + Frontend)
+These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before the first run to change the password. To start again with fresh data, stop the app and delete `backend/disaster.db`.
+
+## Turn on the AI agents
+
+Without a key, the app works with its fixed rules only. To let the agents reason with an AI model:
+
+1. Make a free key at [console.groq.com/keys](https://console.groq.com/keys). No bank card is needed.
+2. Stop the app with Control+C, then run `start.bat key` (Windows) or `bash start.sh key` (Mac). Paste the key and press Enter. Nothing shows while you paste. It is saved in the `.env` file on your computer. Never share it or put it on GitHub.
+3. The same command checks that the AI models answer. Then start the app again.
+
+What happens with a key:
+
+- The rules make a plan at once. The AI agents then review it in the background, most urgent request first.
+- The coordinator agent reads the request and decides which specialists to ask. Each one picks its tools, such as listing teams or finding roads, chooses, and explains why.
+- A choice is used only if the rules find it safe: a free team that can reach the place, a dry hospital with a bed, a dry shelter with room. The AI can raise a priority but not lower it.
+- **Ask the agents** on the Decisions page answers questions such as "What should I decide first?"
+
+Groq's free plan allowed 100 calls a day for each model in December 2026. The app shares the work between three models. One full test flood makes about 100 calls, so expect two or three full runs a day. After that the rules take over until the limit resets. To use another service, see `.env.example`.
+
+The text of each request goes to the AI service. Names, exact locations, e-mail addresses and phone numbers are left out, but a name typed inside the message would be sent. Use invented requests only.
+
+## Five-minute demo
+
+1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
+2. Government: open **Testing** and press **Start test flood**. This only creates events to respond to. Go back to **Decisions**.
+3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
+4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
+5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
+6. Government: reject another plan. A reason is required and no alert is sent.
+7. Government: open **Audit trail** to see who did what.
+
+## Run it with Docker
+
+`docker compose up --build`, then open <http://localhost:3000>. This uses PostgreSQL with PostGIS. This Docker setup has not been tested yet.
+
+## Outside services (all optional)
+
+The app works fully without them. If one fails, it shows a message and keeps using saved data.
+
+| Service | How to use it | Source |
+|---|---|---|
+| Rain forecast | Government, **Disasters and shelters**, **Get the latest forecast** | Open-Meteo, no key needed |
+| News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
+| Real roads | Already included. To update them, run `scripts/download_roads.py` with the Python in `backend/.venv`, then restart | OpenStreetMap, in `backend/data/roads.json` |
+
+Road data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright).
+
+Citizen names, notes and locations are never sent to these three services. The AI service, if you turn it on, gets the request text as described above. The browser does load map pictures from OpenStreetMap.
+
+## Settings
+
+Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
+
+## Work on the code
+
+Run the start file once first, because it installs the Python packages. Then use two windows, both opened in the main folder. Changes show up as soon as you save a file.
+
+| | Windows (Command Prompt) | Mac |
+|---|---|---|
+| Window 1, the server | `cd backend`<br>`.venv\Scripts\python -m uvicorn app.main:app --reload` | `cd backend`<br>`.venv/bin/python -m uvicorn app.main:app --reload` |
+| Window 2, the website | `cd frontend`<br>`npm ci`<br>`npm run dev` | `cd frontend`<br>`npm ci`<br>`npm run dev` |
+
+Open <http://localhost:3000> while you work. The page at port 8000 shows the last built website. To update it, for example after `git pull`, run `npm run build` in the `frontend` folder.
+
+### Share your changes
+
+Work on your own branch, so nobody breaks the main version:
+
 ```bash
-docker compose up --build
+git switch main
+git pull
+git switch -c my-change
+git add .
+git commit -m "Say what you changed"
+git push -u origin my-change
 ```
 
-### Run in Background (Detached Mode)
-```bash
-docker compose up -d --build
-```
+Then open the repository on GitHub and press **Compare & pull request**. You need to be a collaborator to push. The owner can add you under **Settings**, **Collaborators**.
 
-### Stop All Services
-```bash
-docker compose down
-```
+Git ignores `.env`, the database and the installed packages, so your key and test data stay on your computer.
 
-### View Live Container Logs
-```bash
-docker compose logs -f
-```
+### Tests
 
----
+| | Windows (Command Prompt) | Mac |
+|---|---|---|
+| Server | `cd backend`<br>`.venv\Scripts\python -m pip install -r requirements-dev.txt`<br>`.venv\Scripts\python -m pytest` | `cd backend`<br>`.venv/bin/python -m pip install -r requirements-dev.txt`<br>`.venv/bin/python -m pytest` |
+| Website | `cd frontend`<br>`npm test` | `cd frontend`<br>`npm test` |
+| Whole flood, from the main folder | `backend\.venv\Scripts\python scripts\run_flood_test.py` | `backend/.venv/bin/python scripts/run_flood_test.py` |
 
-## 💻 3. Running Services Locally (Individual Development)
+The flood test takes about a minute and writes `results/flood_test.md`. GitHub also runs the server and website tests on Windows and Mac for every pull request.
 
-### 🐍 Backend (Python FastAPI)
+## If something goes wrong
 
-1. **Navigate to backend directory**:
-   ```bash
-   cd backend
-   ```
-2. **Create & activate virtual environment**:
-   - **Linux/macOS**:
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-   - **Windows (PowerShell)**:
-     ```bash
-     python -m venv .venv
-     .\.venv\Scripts\Activate.ps1
-     ```
-3. **Install Dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. **Run FastAPI Server**:
-   ```bash
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-   ```
-   - API Server: `http://localhost:8000`
-   - Interactive Docs: `http://localhost:8000/docs`
+| Message or problem | What to do |
+|---|---|
+| Python 3.11 or newer is needed | Install Python from the link above, close the window, open a new one and try again |
+| The website is not built yet | Install Node.js, open a new window and try again |
+| `git` or `npm` is not recognized, or command not found | Install that program, then open a new window |
+| The port is already in use | Another copy is running. Stop it with Control+C, or use another port: `set PORT=8001` then `start.bat` on Windows, `PORT=8001 bash start.sh` on a Mac |
+| The page looks old after `git pull` | Run `npm ci` and `npm run build` in the `frontend` folder |
+| You want fresh data | Stop the app and delete `backend/disaster.db` |
 
----
+## Where things are
 
-### ⚛️ Frontend (React / Vite)
-
-1. **Navigate to frontend directory**:
-   ```bash
-   cd frontend
-   ```
-2. **Install Dependencies**:
-   ```bash
-   npm install
-   ```
-3. **Run Development Server**:
-   ```bash
-   npm run dev
-   ```
-   - Dashboard: `http://localhost:3000`
-
-4. **Build for Production**:
-   ```bash
-   npm run build
-   ```
-
----
-
-## 📦 4. Tech Stack Overview
-
-- **Backend**: FastAPI, Uvicorn, LangGraph / LangChain, Celery, Redis, SQLAlchemy, GeoPy, Shapely
-- **Frontend**: React, Vite, TailwindCSS / Shadcn UI
-- **Database**: PostgreSQL (with PostGIS support)
-- **Containerization**: Docker & Docker Compose
+| Folder | What it holds |
+|---|---|
+| `backend/app/agents` | The AI team (`reasoning.py`), the AI client (`llm.py`), and the rules and tools (`specialists.py`, `coordinator.py`) |
+| `backend/app/services/ai_review.py` | Runs the AI team in the background and checks its choices |
+| `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
+| `backend/app/services/external.py` | Weather and news services |
+| `backend/migrations` | Database changes, applied at startup |
+| `backend/app/services/scenario.py` | The flood scenario and starting data |
+| `backend/app/api/routes.py` | The API and role permissions |
+| `frontend/src` | The four dashboards |
+| `DESIGN_NOTES.md` | What is built, design guesses, and what is left |

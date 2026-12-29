@@ -1,0 +1,72 @@
+# Design notes
+
+## Requirements
+
+| ID | Status | Notes |
+|---|---|---|
+| FR-01 Login and roles | Built | Four roles, checked on the server. Public sign-up creates citizens only. |
+| FR-02 Dashboards by role | Built | The government screen opens on a briefing and one ranked list of decisions. |
+| FR-03 Disaster records | Built | Create, update, close. |
+| FR-04 SOS requests | Built | |
+| FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals and rescue teams. |
+| FR-06 Hospital capacity | Built | Beds, ICU, ambulances and medical kits. |
+| FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
+| FR-08 Severity assessment | Built | Fixed scoring rules. Uses the rain forecast for real disaster records. |
+| FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. One-way streets are ignored. |
+| FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
+| FR-11 Rescue and medical agents | Built | |
+| FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. With a key, an AI agent also reads the report. It cannot overturn a conflict that the rules found. Reads public feeds. |
+| FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
+| FR-14 Real-time updates | Built | WebSockets. |
+| FR-15 Approval | Built | |
+| FR-16 Simulation | Built | One flood scenario with a saved timeline. It is a testing tool on its own tab, not the main feature. |
+| FR-17 Audit trail | Built | |
+
+## Where the design conflicted or was silent
+
+1. **One recommendation or one per agent?** The sequence diagram stores one combined recommendation, the ER diagram stores one per agent. The prototype stores both: four agent rows for the record, and one combined row, which is the only one that can be approved.
+2. **Missing tables.** The ER diagram has no rescue teams or supplies. I added a rescue team table and a medical kits column on hospitals.
+3. **Other added tables:** login sessions, simulation runs and simulation events. Added columns are marked `GUESS` in `backend/app/models/tables.py`.
+4. **Who receives an alert?** An SOS alert goes only to the citizen who asked, to protect privacy (NFR-12). A change of disaster severity goes to everyone.
+5. **Re-planning.** When conditions change, waiting plans are recalculated, and an outdated plan cannot be approved.
+6. **Unmet needs.** If a plan is missing something, such as a free boat, the official must tick a box to accept it.
+7. **News.** The agent can say corroborated, unverified or disputed. Only an official can say verified or false (Chapter 3.10).
+8. **Scores.** All scores and limits are prototype values, not official emergency standards. They are at the top of `backend/app/agents/specialists.py`.
+9. **Places that flood after approval.** The agents recommend a new hospital or shelter, and the official approves the change. The new route starts from the original SOS location, because the app does not track people on the move.
+10. **Old data.** After 30 days, finished requests lose their note and exact location. The period is a guess; NFR-12 asks for a policy but gives no number. Requests still marked dispatched are kept.
+11. **Wrong passwords.** Five wrong tries block that account from that address for five minutes.
+12. **Flood shape.** A flood is a circle. Flooded roads need a boat and cost six times their length.
+
+## Differences from Chapter 3
+
+- The agents reason with an AI model when a key is set, and always sit on top of fixed rules. The rules answer at once, check every AI choice, and take over if the AI service fails.
+- Without Docker the database is SQLite. The backend tests also pass on PostgreSQL 16.
+- Without Docker there is no PostGIS, so the same location checks run in Python. A test confirms both give the same answers.
+
+## How the AI team works
+
+1. **Coordinator.** Reads the request and chooses which specialists to ask, with a question for each. After their answers it can ask one more round, then it writes the advice.
+2. **Specialists.** Rescue, medical, evacuation and supplies work in parallel in LangGraph. Each one chooses its tools and gives a choice with a reason. The tools can only read.
+3. **Safety rules.** A choice is used only if it is on the rules' list of safe options. Refused choices are shown to the official.
+4. **Official.** If the AI team changes a plan, the old one can no longer be approved.
+5. **Untrusted text.** Messages from the public are marked as information, not instructions. Even if a message fooled an agent, the agent could only pick from safe options or raise a priority.
+6. **Limits.** Each request gets at most three reviews, so changing conditions cannot use up the free plan.
+
+## How the screen helps the official decide
+
+- The coordinator writes a briefing of at most five lines, from fixed rules: what is waiting, who is critical, and what is running out.
+- Every decision shows what approval will do, what is not covered, and one line from each agent.
+- If the agents replace a plan while it is open, the screen says so, clears the gap tick and pauses **Approve** for 1.5 seconds. The server also refuses an approval of an old plan.
+- The screen shows the median time from a request to its decision. Times measured with the test flood are not evidence of real response times.
+
+## Not built yet
+
+- An AI agent for the severity of a disaster. That one still uses fixed scores.
+- A measurement of how good the AI agents' advice is. The automatic tests use a scripted model, so they check the program, not the quality of a real model.
+- Text messages or phone notifications. Alerts appear inside the app.
+- Closed roads other than flooded ones.
+- The app must run as a single server process.
+
+## What changed from the first version
+
+The first version was a dashboard with simulated vehicles, no login, no database and no approval step. Its look, folder layout, ports and Docker files were kept. Automatic dispatch was removed because it breaks NFR-10. Unused packages were removed, the frontend was moved to TypeScript as Chapter 3 says, and Docker now starts the development website instead of an Nginx image on a port that was not mapped.

@@ -1,0 +1,206 @@
+"""Runs the AI team in the background, so an official never waits for it.
+
+The rules make a plan at once. The AI team then reviews it, most urgent first. Its choices are checked by
+the rules and may replace the plan. Without a key, or if the AI service fails, the rules' plan stays.
+"""
+import json
+import logging
+import threading
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.agents import reasoning
+from app.agents.llm import BadAnswer, ModelDown
+from app.agents.reasoning import LEVELS, ReasoningTeam
+from app.config import settings
+from app.db import SessionLocal
+from app.models.tables import AIReview, NewsReport, SOSRequest, now
+from app.services import workflow
+from app.services.realtime import hub
+
+log = logging.getLogger(__name__)
+MAX_REVIEWS = 3      # per request, so changing conditions cannot use up a free plan
+MAX_NEWS_WAITING = 5  # only the newest reports are read
+team = ReasoningTeam()
+_stop = threading.Event()
+_status = {"state": "idle", "message": "", "sos_id": None}
+
+
+def status(db: Session) -> dict:
+    tired = db.scalars(select(AIReview.sos_request_id).where(AIReview.sos_request_id.is_not(None))
+                       .group_by(AIReview.sos_request_id).having(func.count() >= MAX_REVIEWS))
+    return {"enabled": settings.AI_ENABLED, "service": settings.AI_NAME if settings.AI_ENABLED else None,
+            **_status, "finished_with": list(tired)}
+
+
+def _set(state: str, message: str = "", sos_id: int | None = None) -> None:
+    new = {"state": state, "message": message, "sos_id": sos_id}
+    if new != _status:
+        _status.update(new)
+        hub.publish("ai", workflow.GOV)
+
+
+def _count(db: Session, **where) -> int:
+    return db.scalar(select(func.count()).select_from(AIReview).filter_by(**where))
+
+
+def choices_of(answers: dict) -> dict:
+    """Only the parts of the answers that a plan can use. 0 means that nothing was suitable."""
+    found = {}
+    for agent, fields in (("RescueAgent", ("team_id", "priority")), ("MedicalAgent", ("needs_hospital", "hospital_id")),
+                          ("EvacuationAgent", ("shelter_id",)), ("ResourceAgent", ("kit_from_id",))):
+        found.update({f: answers[agent][f] for f in fields if agent in answers and answers[agent].get(f)})
+    return found
+
+
+def differences(before: dict, after: dict) -> list[str]:
+    """What the AI team changed, compared with the rules alone."""
+    lines = []
+    if before["priority"] != after["priority"]:
+        lines.append(f"Priority {after['priority'].lower()} instead of {before['priority'].lower()}")
+    for key, label in (("team", "Team"), ("hospital", "Hospital"), ("shelter", "Shelter"), ("kit_from", "Supplies from")):
+        old, new = (p[key]["name"] if p[key] else "none" for p in (before, after))
+        if old != new:
+            lines.append(f"{label}: {new} instead of {old}")
+    return lines
+
+
+def refused(choices: dict, plan: dict, state: dict) -> list[str]:
+    """Choices of the AI team that the safety rules did not allow."""
+    lines = []
+    for field, key, rows in (("team_id", "team", "teams"), ("hospital_id", "hospital", "hospitals"),
+                             ("shelter_id", "shelter", "shelters"), ("kit_from_id", "kit_from", "hospitals")):
+        wanted = choices.get(field)
+        if not wanted or (field == "kit_from_id" and plan[key] is None) or (plan[key] and plan[key]["id"] == wanted):
+            continue
+        name = next((r["name"] for r in state[rows] if r["id"] == wanted), "an unknown place")
+        lines.append(f"{name} was suggested but not used, because it is not free, not safe or not needed")
+    if "priority" in choices and LEVELS.index(choices["priority"]) < LEVELS.index(plan["priority"]):
+        lines.append(f"A lower priority ({choices['priority'].lower()}) was suggested but not used")
+    return lines
+
+
+def _next_sos(db: Session) -> SOSRequest | None:
+    waiting = [(json.loads(r.content), r.sos_request_id) for r in workflow.pending(db, kind="SOS_RESPONSE")]
+    for plan, sos_id in sorted(waiting, key=lambda w: (-w[0]["score"], w[1])):
+        if not plan.get("ai") and _count(db, sos_request_id=sos_id) < MAX_REVIEWS:
+            return db.get(SOSRequest, sos_id)
+    return None
+
+
+def _open(db: Session, *status) -> list[dict]:
+    return [workflow.as_dict(s) for s in db.scalars(select(SOSRequest).where(SOSRequest.status.in_(status)).order_by(SOSRequest.id))]
+
+
+def review_sos() -> bool:
+    """Review the most urgent plan the AI team has not seen. Returns False if there is none."""
+    with workflow.LOCK, SessionLocal() as db:
+        sos = _next_sos(db)
+        if not sos:
+            return False
+        sos_id, facts = sos.id, workflow.as_dict(sos)
+        state = {**workflow.shared_state(db), "sos": facts, "waiting": _open(db, *workflow.OPEN_SOS)}
+    _set("working", sos_id=sos_id)
+    failure, result = "", {"agents": {}}
+    try:
+        result = team.review(state)  # slow, so the lock is not held
+    except BadAnswer as error:
+        failure = str(error)
+    with workflow.LOCK, SessionLocal() as db:
+        sos = db.get(SOSRequest, sos_id)
+        review = AIReview(sos_request_id=sos_id, model=settings.AI_NAME, status="FAILED" if failure else "DONE")
+        if failure:
+            review.content = json.dumps({"error": failure})
+        else:
+            fresh, choices = workflow.shared_state(db), choices_of(result["agents"])
+            facts = workflow.as_dict(sos)
+            plain = workflow.coordinator.orchestrate("SOS_RESPONSE", {**fresh, "sos": facts})
+            plan = workflow.coordinator.orchestrate("SOS_RESPONSE", {**fresh, "sos": {**facts, "ai": choices}})
+            review.content = json.dumps({
+                "choices": choices, "basis": workflow.basis(plan), "ai": {
+                    "service": settings.AI_NAME, "summary": result["summary"], "changed": differences(plain, plan),
+                    "refused": refused(choices, plan, fresh),
+                    "agents": {n: {k: a[k] for k in ("question", "tools", "reason")} for n, a in result["agents"].items()}}})
+        db.add(review)
+        workflow.audit(db, "AI_REVIEW_FAILED" if failure else "AI_REVIEW", {
+            "sos_request_id": sos_id, "model": settings.AI_NAME,
+            **({"error": failure} if failure else {"changed": json.loads(review.content)["ai"]["changed"],
+                                                   "refused": json.loads(review.content)["ai"]["refused"]})})
+        db.flush()
+        if sos.status in workflow.OPEN_SOS and not failure:
+            workflow.plan_sos(db, sos, "The AI agents reviewed the plan")
+        db.commit()
+    hub.publish("recommendations", workflow.GOV)
+    return True
+
+
+def review_news() -> bool:
+    with SessionLocal() as db:
+        newest = db.scalars(select(NewsReport).where(NewsReport.verification_status.in_(("UNVERIFIED", "CORROBORATED", "DISPUTED")))
+                            .order_by(NewsReport.id.desc()).limit(MAX_NEWS_WAITING)).all()
+        report = next((r for r in newest if not _count(db, news_id=r.id)), None)
+        if not report:
+            return False
+        news_id, facts, before, reasons = report.id, workflow.as_dict(report), report.verification_status, report.reasons
+        state = workflow.shared_state(db)
+    _set("working")
+    failure = ""
+    try:
+        found = reasoning.check_claims(facts, state, before, reasons)
+    except BadAnswer as error:
+        failure = str(error)
+    with SessionLocal() as db:
+        report = db.get(NewsReport, news_id)
+        db.add(AIReview(news_id=news_id, model=settings.AI_NAME, status="FAILED" if failure else "DONE",
+                        content=json.dumps({"error": failure} if failure else found)))
+        # An official's verdict always wins, and a conflict that the rules proved cannot be talked away
+        if not failure and report.verification_status == before:
+            if before != "DISPUTED":
+                report.verification_status = found["status"]
+            report.reasons = f"{reasons}; AI agent: {found['reason']}"
+            workflow.audit(db, "AI_NEWS_CHECK", {"news_id": news_id, "status": report.verification_status, "said": found["status"]})
+        db.commit()
+    hub.publish("news")
+    return True
+
+
+def ask(question: str) -> dict:
+    if not settings.AI_ENABLED:
+        raise workflow.Conflict("Questions need an AI key. The README explains how to add one.")
+    with SessionLocal() as db:
+        state = {**workflow.shared_state(db), "waiting": _open(db, *workflow.OPEN_SOS), "dispatched": _open(db, "DISPATCHED")}
+        plans = sorted((json.loads(r.content) | {"kind": r.kind, "sos": r.sos_request_id} for r in workflow.pending(db)),
+                       key=lambda p: -p.get("score", 0))
+    short = [{"kind": p["kind"], "sos": p["sos"], "priority": p.get("priority"), "not_covered": p["gaps"],
+              **{k: p[k]["name"] for k in ("team", "hospital", "shelter") if p.get(k)}} for p in plans]
+    return reasoning.answer_question(question, state, short)
+
+
+def _loop() -> None:
+    pause = 1.0
+    while not _stop.wait(pause):
+        try:
+            busy = review_sos() or review_news()
+            _set("idle")
+            pause = 0.1 if busy else 1.0
+        except ModelDown as error:
+            _set("error", str(error))
+            pause = min(900.0, max(error.wait, 20.0, pause * 2 if pause >= 20 else 0))
+        except Exception:
+            log.exception("The AI review failed")
+            _set("error", "The AI review stopped because of an error in this program. The rules still work.")
+            pause = 60.0
+
+
+def start() -> threading.Thread | None:
+    if not settings.AI_ENABLED:
+        return None
+    _stop.clear()
+    thread = threading.Thread(target=_loop, daemon=True, name="ai-review")
+    thread.start()
+    return thread
+
+
+def stop() -> None:
+    _stop.set()
