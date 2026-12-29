@@ -40,6 +40,9 @@ export interface Redirect {
   from_hospital: Named | null; hospital: (Named & { bed_field: string }) | null; hospital_route: Route | null;
   from_shelter: Named | null; shelter: Named | null; shelter_route: Route | null;
 }
+export interface Overview {
+  brief: { level: 'critical' | 'high'; text: string }[]; decided_24h: number; median_decision_seconds: number | null;
+}
 export interface Weather { rain_24h_mm: number; source: string; fetched_at: string }
 export interface NewsRefresh { items_read: number; added: number; keywords: string[]; failed: string[] }
 export interface RoadMap { source: string; lines: [Point, Point][] }

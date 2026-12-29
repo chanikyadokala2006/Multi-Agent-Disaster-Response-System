@@ -4,7 +4,7 @@ from pathlib import Path
 
 class Settings:
     PROJECT_NAME: str = "Multi-Agent Disaster Response System"
-    VERSION: str = "2.0.0"
+    VERSION: str = "3.0.0"
     API_PREFIX: str = "/api"
     # DESIGN GUESS: SQLite is the default so the demo runs with nothing to install.
     # docker-compose.yml sets DATABASE_URL to PostgreSQL, as in Chapter 3.

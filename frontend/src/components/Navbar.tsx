@@ -9,7 +9,7 @@ export default function Navbar({ connected, session, onLogout }: { connected: bo
         <div className="brand-mark"><Shield size={24} color="#fff" /></div>
         <div>
           <h1>AEGIS COMMAND</h1>
-          <p>{ROLE_TITLES[session.role]} dashboard. All data is simulated.</p>
+          <p>{ROLE_TITLES[session.role]} dashboard. Student prototype, not for real emergencies.</p>
         </div>
       </div>
       <div className="row">

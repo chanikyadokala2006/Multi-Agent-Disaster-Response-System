@@ -5,7 +5,7 @@
 | ID | Status | Notes |
 |---|---|---|
 | FR-01 Login and roles | Built | Four roles, checked on the server. Public sign-up creates citizens only. |
-| FR-02 Dashboards by role | Built | |
+| FR-02 Dashboards by role | Built | The government screen opens on a briefing and one ranked list of decisions. |
 | FR-03 Disaster records | Built | Create, update, close. |
 | FR-04 SOS requests | Built | |
 | FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals and rescue teams. |
@@ -19,7 +19,7 @@
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
 | FR-15 Approval | Built | |
-| FR-16 Simulation | Built | One flood scenario with a saved timeline. |
+| FR-16 Simulation | Built | One flood scenario with a saved timeline. It is a testing tool on its own tab, not the main feature. |
 | FR-17 Audit trail | Built | |
 
 ## Where the design conflicted or was silent
@@ -42,6 +42,13 @@
 - Agents use fixed rules, not a language model. Results are repeatable and need no API key.
 - Without Docker the database is SQLite. The backend tests also pass on PostgreSQL 16.
 - Without Docker there is no PostGIS, so the same location checks run in Python. A test confirms both give the same answers.
+
+## How the screen helps the official decide
+
+- The coordinator writes a briefing of at most five lines, from fixed rules: what is waiting, who is critical, and what is running out.
+- Every decision shows what approval will do, what is not covered, and one line from each agent.
+- If the agents replace a plan while it is open, the screen says so, clears the gap tick and pauses **Approve** for 1.5 seconds. The server also refuses an approval of an old plan.
+- The screen shows the median time from a request to its decision. Times measured with the test flood are not evidence of real response times.
 
 ## Not built yet
 

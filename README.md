@@ -1,6 +1,6 @@
 # Multi-Agent Disaster Response System
 
-A university prototype. Six agents recommend how to respond to a disaster, and a government official approves or rejects every recommendation. All data is simulated. Do not use it for real emergencies.
+A university prototype. Six agents recommend how to respond to a disaster, and a government official approves or rejects every recommendation. It is a multi-agent system that helps the person in charge decide faster. The people, hospitals and shelters are invented. Do not use it for real emergencies.
 
 ## Run it on a Mac (no Docker needed)
 
@@ -23,10 +23,10 @@ These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before t
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
-2. Government: press **Start flood**. Requests, news and rising water arrive every few seconds.
-3. Government: press **Why?** on the top recommendation to see each agent's reasons, then **Show routes**.
+2. Government: open **Testing** and press **Start test flood**. This only creates events to respond to. Go back to **Decisions**.
+3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
 4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
-5. Government: approve the plan for that SOS. The alert appears in the Citizen tab straight away.
+5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
 6. Government: reject another plan. A reason is required and no alert is sent.
 7. Government: open **Audit trail** to see who did what.
 

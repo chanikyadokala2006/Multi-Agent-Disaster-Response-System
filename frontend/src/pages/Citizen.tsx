@@ -9,6 +9,7 @@ import type { Point, Route, Severity, Situation, Sos } from '../types';
 
 const TYPES = ['MEDICAL', 'TRAPPED', 'EVACUATION', 'SUPPLIES'] as const;
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+const STEPS: Record<string, number> = { RECEIVED: 0, UNDER_REVIEW: 1, DISPATCHED: 2, RESOLVED: 3 };
 interface Advice { shelter: { name: string } | null; route: Route | null; gaps: string[] }
 
 export default function Citizen() {
@@ -55,7 +56,7 @@ export default function Citizen() {
             <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
             <NumberField label="People" value={people} min={1} max={50} onChange={setPeople} />
             <label className="wide">Details<input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
-            <button className="btn-danger" disabled={busy || !place}>Send SOS</button>
+            <button className="btn-danger wide" disabled={busy || !place}>Send SOS</button>
             <button type="button" className="btn-secondary" disabled={busy || !place} onClick={findShelter}><Home size={16} /> Find a shelter</button>
             <button type="button" className="btn-secondary" disabled={busy} onClick={locate}><LocateFixed size={16} /> Use my location</button>
           </form>
@@ -77,7 +78,16 @@ export default function Citizen() {
           {mine.data?.length === 0 && <Empty>You have not sent an SOS.</Empty>}
           <ul className="list">
             {mine.data?.map((s) => (
-              <li key={s.id} className="row between"><span>SOS #{s.id}: {words(s.emergency_type)}, {countPeople(s.people)}</span><Badge value={s.status} /></li>
+              <li key={s.id}>
+                <div className="row between"><strong>SOS #{s.id}: {words(s.emergency_type)}, {countPeople(s.people)}</strong>{!(s.status in STEPS) && <Badge value={s.status} />}</div>
+                {s.status in STEPS && (
+                  <ol className="track" aria-label="Progress">
+                    {['Sent', 'Official is reviewing', 'Help is on the way', 'Finished'].map((label, i) => (
+                      <li key={label} className={i <= STEPS[s.status] ? 'done' : ''} aria-current={i === STEPS[s.status] ? 'step' : undefined}>{label}</li>
+                    ))}
+                  </ol>
+                )}
+              </li>
             ))}
           </ul>
         </Panel>

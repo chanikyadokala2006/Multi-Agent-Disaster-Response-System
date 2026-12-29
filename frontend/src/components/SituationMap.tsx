@@ -8,24 +8,25 @@ interface Props {
   situation?: Situation;
   requests?: Sos[];
   routes?: { path: Point[]; label: string }[];
+  selected?: number; // SOS number to stand out
   picked?: Point | null;
   onPick?: (p: Point) => void;
 }
 
-const COLORS = { hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#b45309', me: '#7e22ce' };
+const COLORS = { hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#c2410c', me: '#7e22ce' };
 
 /** A lettered marker, so types can be told apart without colour. Text is set as text, never as HTML. */
-function marker(at: Point, letter: string, color: string, title: string) {
+function marker(at: Point, letter: string, color: string, title: string, big = false) {
   const el = document.createElement('div');
-  el.className = 'pin';
+  el.className = big ? 'pin pin-big' : 'pin';
   el.style.background = color;
   el.textContent = letter;
   const tip = document.createElement('span');
   tip.textContent = title;
-  return L.marker(at, { icon: L.divIcon({ html: el, className: '', iconSize: [24, 24] }), title, alt: title }).bindPopup(tip);
+  return L.marker(at, { icon: L.divIcon({ html: el, className: '', iconSize: big ? [34, 34] : [24, 24] }), title, alt: title, zIndexOffset: big ? 1000 : 0 }).bindPopup(tip);
 }
 
-export default function SituationMap({ situation, requests = [], routes = [], picked, onPick }: Props) {
+export default function SituationMap({ situation, requests = [], routes = [], selected, picked, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>();
   const layer = useRef<L.LayerGroup>();
@@ -36,7 +37,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
   useEffect(() => { request<RoadMap>('/roads').then(setRoads, () => {}); }, []); // roads do not change while the app runs
 
   useEffect(() => {
-    const m = L.map(box.current!, { zoomSnap: 0.25 }).fitBounds([[17.698, 83.238], [17.782, 83.322]]);
+    const m = L.map(box.current!, { zoomSnap: 0.25 }).fitBounds([[17.698, 83.24], [17.758, 83.322]]);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(m);
@@ -48,7 +49,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
 
   useEffect(() => {
     if (!roads || !map.current) return;
-    const lines = L.polyline(roads.lines, { color: '#64748b', weight: 1, opacity: 0.6, interactive: false, renderer: L.canvas() }).addTo(map.current);
+    const lines = L.polyline(roads.lines, { color: '#7f8ea3', weight: 1, opacity: 0.45, interactive: false, renderer: L.canvas() }).addTo(map.current);
     return () => { lines.remove(); };
   }, [roads]);
 
@@ -56,19 +57,19 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
     const g = layer.current!;
     g.clearLayers();
     situation?.disasters.forEach((d) => L.circle([d.lat, d.lon], {
-      radius: d.radius_km * 1000, color: '#0284c7', fillColor: '#0284c7', fillOpacity: 0.25, interactive: false }).addTo(g));
+      radius: d.radius_km * 1000, color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 0.22, interactive: false }).addTo(g));
     routes.forEach((r) => {
-      L.polyline(r.path, { color: '#fff', weight: 8, opacity: 0.8 }).addTo(g);
-      L.polyline(r.path, { color: '#7e22ce', weight: 4 }).bindTooltip(r.label).addTo(g);
+      L.polyline(r.path, { color: '#0b0f16', weight: 9, opacity: 0.8 }).addTo(g);
+      L.polyline(r.path, { color: '#fbbf24', weight: 4 }).bindTooltip(r.label).addTo(g);
     });
     situation?.hospitals.forEach((h) => marker([h.lat, h.lon], 'H', COLORS.hospital,
       `${h.name}${h.flooded ? ' (flooded)' : ''}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
     situation?.shelters.forEach((s) => marker([s.lat, s.lon], 'S', COLORS.shelter,
       `${s.name}${s.flooded ? ' (flooded)' : ''}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
     situation?.teams?.forEach((t) => marker([t.lat, t.lon], 'T', COLORS.team, `${t.name}: ${t.status.toLowerCase()}`).addTo(g));
-    requests.forEach((r) => marker([r.lat, r.lon], '!', COLORS.sos, `SOS #${r.id}: ${r.emergency_type}, ${r.severity}`).addTo(g));
+    requests.forEach((r) => marker([r.lat, r.lon], '!', COLORS.sos, `SOS #${r.id}: ${r.emergency_type}, ${r.severity}`, r.id === selected).addTo(g));
     if (picked) marker(picked, 'X', COLORS.me, 'Your chosen location').addTo(g);
-  }, [situation, requests, routes, picked]);
+  }, [situation, requests, routes, selected, picked]);
 
   return (
     <div>

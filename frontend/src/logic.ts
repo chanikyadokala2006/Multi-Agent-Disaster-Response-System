@@ -1,4 +1,4 @@
-import type { Hospital, Plan, Recommendation, Redirect, Role, Shelter } from './types';
+import type { Hospital, Plan, Recommendation, Redirect, Role, Shelter, Sos } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -26,7 +26,7 @@ export function planSteps(plan: Plan): string[] {
   if (plan.hospital) steps.push(`Reserve ${plan.hospital.bed_field === 'icu_capacity' ? 'an ICU bed' : 'a bed'} at ${plan.hospital.name}`);
   if (plan.shelter && plan.shelter_route) {
     const wet = plan.shelter_route.flooded_km;
-    steps.push(`Hold ${plan.shelter_people} place(s) at ${plan.shelter.name}, ${plan.shelter_route.distance_km} km by road`
+    steps.push(`Hold ${plan.shelter_people} ${plan.shelter_people === 1 ? 'place' : 'places'} at ${plan.shelter.name}, ${plan.shelter_route.distance_km} km by road`
       + (wet ? ` (${wet} km flooded)` : ''));
   }
   if (plan.kit_from) steps.push(`Send a supply kit from ${plan.kit_from.name}`);
@@ -39,15 +39,78 @@ export function redirectSteps(r: Redirect): string[] {
   if (r.from_hospital) steps.push(`Tell them not to go to ${r.from_hospital.name}, which is now flooded`);
   if (r.hospital) steps.push(`Reserve ${r.hospital.bed_field === 'icu_capacity' ? 'an ICU bed' : 'a bed'} at ${r.hospital.name}`);
   if (r.from_shelter) steps.push(`Tell them not to go to ${r.from_shelter.name}, which is now flooded`);
-  if (r.shelter) steps.push(`Hold ${r.shelter_people} place(s) at ${r.shelter.name}`);
+  if (r.shelter) steps.push(`Hold ${r.shelter_people} ${r.shelter_people === 1 ? 'place' : 'places'} at ${r.shelter.name}`);
   return steps;
 }
 
-export function recTitle(rec: Recommendation): string {
-  if (rec.kind === 'REDIRECT') return `Change the approved plan for SOS #${rec.sos_request_id}`;
-  if (rec.kind === 'SOS_RESPONSE') return `Response to SOS #${rec.sos_request_id}`;
-  if (rec.kind === 'DISASTER_ASSESSMENT') return `Change severity to ${words(rec.content.severity)}`;
+/** The same decision keeps its key when the agents replace the plan, so the official does not lose their place. */
+export const recKey = (rec: Recommendation) => `${rec.kind}-${rec.sos_request_id ?? rec.disaster_id ?? 'all'}`;
+
+export function recTitle(rec: Recommendation, sos?: Sos): string {
+  if (rec.kind === 'REDIRECT') return `SOS #${rec.sos_request_id}: new destination needed`;
+  if (rec.kind === 'SOS_RESPONSE') return `SOS #${rec.sos_request_id}${sos ? `: ${words(sos.emergency_type).toLowerCase()}, ${people(sos.people)}` : ''}`;
+  if (rec.kind === 'DISASTER_ASSESSMENT') return `Change severity to ${words(rec.content.severity).toLowerCase()}`;
   return 'Move resources between hospitals';
+}
+
+/** Everything an approval would trigger, one plain sentence each. */
+export function recSteps(rec: Recommendation): string[] {
+  switch (rec.kind) {
+    case 'SOS_RESPONSE': return planSteps(rec.content);
+    case 'REDIRECT': return redirectSteps(rec.content);
+    case 'REALLOCATION': return rec.content.transfers.map((t) => `Move ${t.amount} ${words(t.item).toLowerCase()} from ${t.from} to ${t.to}`);
+    default: return [
+      `Change severity from ${words(rec.content.current_severity).toLowerCase()} to ${words(rec.content.severity).toLowerCase()} and send a public alert`,
+      ...(rec.content.flooded_facilities.length ? [`Warn people away from ${rec.content.flooded_facilities.join(', ')}`] : [])];
+  }
+}
+
+export const recLevel = (rec: Recommendation): string =>
+  rec.kind === 'SOS_RESPONSE' ? rec.content.priority : rec.kind === 'REDIRECT' ? 'CRITICAL' : 'ADVICE';
+
+/** Other waiting requests that would lose their team if this one is approved. */
+export function rivals(rec: Recommendation, all: Recommendation[]): number[] {
+  if (rec.kind !== 'SOS_RESPONSE' || !rec.content.team) return [];
+  const team = rec.content.team.id;
+  return all.flatMap((r) => (r.kind === 'SOS_RESPONSE' && r.id !== rec.id && r.content.team?.id === team ? [r.sos_request_id!] : []));
+}
+
+export function duration(seconds: number): string {
+  if (seconds < 60) return `${Math.max(0, Math.round(seconds))} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** ["Hilltop Hospital: beds 0", "Hilltop Hospital: ICU 1"] becomes one entry per hospital. */
+function shortages(items: string[]): string {
+  const byPlace = new Map<string, string[]>();
+  for (const item of items) {
+    const [place, what] = item.split(': ');
+    byPlace.set(place, [...(byPlace.get(place) ?? []), what]);
+  }
+  return byPlace.size ? `Running short. ${[...byPlace].map(([place, what]) => `${place}: ${what.join(', ')}`).join('. ')}.` : 'No shortages.';
+}
+
+type Finding = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** One sentence for each agent, so the reasons can be read without opening anything. */
+export function agentSays(agent: string, f: Finding): string {
+  if (f.failed) return 'Could not answer. Check this part by hand.';
+  switch (agent) {
+    case 'RescueAgent':
+      return `Urgency ${f.score} of 100. ${f.team ? `${f.team.name} is the nearest free ${f.needs_boat ? 'boat' : 'team'}, ${f.team.distance_km} km away.` : `No ${f.needs_boat ? 'boat' : 'team'} is free.`}`;
+    case 'MedicalAgent':
+      if (!f.required) return 'No hospital care needed.';
+      return f.hospital ? `${f.hospital.name} is the best dry hospital with a bed, ${f.route.distance_km} km by road.` : 'No dry hospital has a bed.';
+    case 'EvacuationAgent':
+      if (!f.required) return 'No shelter needed.';
+      return f.shelter ? `${f.shelter.name} has room for ${people(f.people)}, ${f.route.distance_km} km by road, ${f.route.flooded_km} km of it flooded.` : `No dry shelter has room for ${people(f.people)}.`;
+    case 'ResourceAgent':
+      return shortages(f.shortages);
+    case 'AssessmentAgent':
+      return `Scores the disaster ${f.score} of 100, which means ${words(f.severity).toLowerCase()} severity.`;
+    default: return '';
+  }
 }
 
 /** Turn one agent's finding into short "label: value" lines an official can read. */

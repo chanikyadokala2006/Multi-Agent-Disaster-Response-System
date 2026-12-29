@@ -6,6 +6,8 @@ All changes that affect planning run under one lock, so this app must run as one
 import json
 import logging
 import threading
+from datetime import datetime, timedelta, timezone
+from statistics import median
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -27,8 +29,13 @@ class Conflict(Exception):
     """The request clashes with the current state. The message is shown to the user."""
 
 
+def in_utc(value):
+    """SQLite drops the time zone. Without it, browsers would show UTC times as local ones."""
+    return value.replace(tzinfo=timezone.utc) if isinstance(value, datetime) and value.tzinfo is None else value
+
+
 def as_dict(row) -> dict:
-    return {c.name: getattr(row, c.name) for c in row.__table__.columns}
+    return {c.name: in_utc(getattr(row, c.name)) for c in row.__table__.columns}
 
 
 def audit(db: Session, action: str, details: dict | str, user: User | None = None) -> None:
@@ -184,6 +191,20 @@ def drop(db: Session, kind: str, disaster_id: int | None, sos_id: int | None = N
     for rec in pending(db, kind=kind, disaster_id=disaster_id, sos_request_id=sos_id):
         rec.status = "SUPERSEDED"
         audit(db, "RECOMMENDATION_WITHDRAWN", {"recommendation_id": rec.id, "kind": kind, "reason": "No longer needed"})
+
+
+def overview(db: Session) -> dict:
+    """What the person in charge needs at a glance, with the coordinator's short briefing."""
+    state = shared_state(db)
+    waiting = [{"kind": r.kind, "sos_request_id": r.sos_request_id, "content": json.loads(r.content)} for r in pending(db)]
+    requests = [as_dict(s) for s in db.scalars(select(SOSRequest).where(SOSRequest.status.in_((*OPEN_SOS, "DISPATCHED"))))]
+    decided = db.execute(select(SOSRequest.submitted_at, Recommendation.decided_at).join(
+        Recommendation, Recommendation.sos_request_id == SOSRequest.id).where(
+        Recommendation.kind == "SOS_RESPONSE", Recommendation.status.in_(("APPROVED", "REJECTED")),
+        Recommendation.decided_at > now() - timedelta(hours=24))).all()
+    seconds = [(in_utc(end) - in_utc(start)).total_seconds() for start, end in decided]
+    return {"brief": coordinator.brief(state, waiting, requests), "decided_24h": len(seconds),
+            "median_decision_seconds": round(median(seconds)) if seconds else None}
 
 
 # ---------- events ----------

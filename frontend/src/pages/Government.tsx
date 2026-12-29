@@ -1,60 +1,43 @@
-import { AlertOctagon, ClipboardCheck, CloudRain, Compass, Play, Waves } from 'lucide-react';
+import { AlertOctagon, CloudRain, Play, Waves } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
+import DecisionDesk from '../components/DecisionDesk';
 import LogFeed from '../components/LogFeed';
 import NewsList from '../components/NewsList';
-import RecommendationCard from '../components/RecommendationCard';
 import SituationMap from '../components/SituationMap';
 import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
 import { words } from '../logic';
-import type { Disaster, NewsRefresh, Point, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
+import type { Disaster, NewsRefresh, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
-const TABS = ['Response', 'Requests', 'Disasters and shelters', 'News and alerts', 'Audit trail'] as const;
+const NONE: Sos[] = [];
+const TABS = ['Decisions', 'Requests', 'Disasters and shelters', 'News and alerts', 'Audit trail', 'Testing'] as const;
 
 export default function Government() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Response');
-  const [routes, setRoutes] = useState<{ path: Point[]; label: string }[]>([]);
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Decisions');
   const situation = useData<Situation>('/situation');
   const sos = useData<Sos[]>('/sos');
   const recs = useData<Recommendation[]>('/recommendations');
-  const all = sos.data ?? [];
-  const open = all.filter((s) => !['RESOLVED', 'CLOSED', 'REJECTED'].includes(s.status));
   const refresh = () => { situation.reload(); sos.reload(); recs.reload(); };
+  const testing = situation.data?.disasters.some((d) => d.simulated);
 
   return (
     <>
       <nav className="tabs" aria-label="Government sections">
         {TABS.map((t) => (
-          <button key={t} className={t === tab ? 'btn-primary' : 'btn-secondary'} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
+          <button key={t} className={t === 'Testing' ? 'tab tab-aside' : 'tab'} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
         ))}
+        {testing && <span className="gap-mark">Test scenario active</span>}
       </nav>
       <ErrorNote text={situation.error || sos.error || recs.error} />
-      {tab === 'Response' && (
-        <div className="split">
-          <div className="stack">
-            <Panel title="Situation map" icon={<Compass size={18} color="var(--accent-cyan)" />}>
-              <SituationMap situation={situation.data} requests={open} routes={routes} />
-            </Panel>
-            <SimulationPanel />
-          </div>
-          <Panel title={`Waiting for your decision (${recs.data?.length ?? 0})`} icon={<ClipboardCheck size={18} color="var(--accent-amber)" />}>
-            <p className="dim">Agents only recommend. Nothing is sent until you approve it. Most urgent first.</p>
-            {recs.data?.length === 0 && <Empty>Nothing to decide. Start the flood simulation, or wait for a citizen SOS.</Empty>}
-            <div className="queue">
-              {recs.data?.map((r) => (
-                <RecommendationCard key={r.id} rec={r} sos={all.find((s) => s.id === r.sos_request_id)} onRoute={setRoutes} onDone={refresh} />
-              ))}
-            </div>
-          </Panel>
-        </div>
-      )}
-      {tab === 'Requests' && <Requests rows={all} onDone={refresh} />}
+      {tab === 'Decisions' && <DecisionDesk situation={situation.data} requests={sos.data ?? NONE} recs={recs.data} onDone={refresh} />}
+      {tab === 'Requests' && <Requests rows={sos.data ?? NONE} onDone={refresh} />}
       {tab === 'Disasters and shelters' && <Disasters rows={situation.data?.disasters ?? []} shelters={situation.data?.shelters ?? []} onDone={refresh} />}
       {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews /><NewsList canJudge /></div><Alerts /></div>}
       {tab === 'Audit trail' && <LogFeed />}
+      {tab === 'Testing' && <SimulationPanel />}
     </>
   );
 }
@@ -69,16 +52,19 @@ function SimulationPanel() {
     action.run(() => request('/simulations', 'POST', { seconds_per_step: pace })).then(reload);
   };
   return (
-    <Panel title="Flood simulation" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{words(run.status)}, {run.events.length} of {run.total_events} events</span>}>
+    <Panel title="Flood test scenario" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{words(run.status)}, {run.events.length} of {run.total_events} events</span>}>
       <form className="row end" onSubmit={start}>
         <NumberField label="Seconds between events" value={pace} onChange={setPace} max={60} step={0.1} />
-        <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start flood</button>
+        <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start test flood</button>
       </form>
+      <p>Plays an invented one-hour flood to check that the agents, approvals and alerts work together. Every decision still needs you, on the Decisions page.</p>
       <p className="dim">Starting again resets hospital, shelter and team numbers. The audit trail is kept.</p>
       <ErrorNote text={error || action.error} />
-      <ol className="feed short" reversed>
-        {[...(run?.events ?? [])].reverse().map((e) => <li key={e.id}><span className="dim">Minute {e.sim_minute}</span> {e.description}</li>)}
-      </ol>
+      {!!run?.events.length && (
+        <ol className="feed" reversed>
+          {[...(run?.events ?? [])].reverse().map((e) => <li key={e.id}><span className="dim">Minute {e.sim_minute}</span> {e.description}</li>)}
+        </ol>
+      )}
     </Panel>
   );
 }

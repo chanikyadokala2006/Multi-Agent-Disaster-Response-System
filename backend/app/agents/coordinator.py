@@ -5,6 +5,7 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.specialists import ALL_AGENTS, Agent
+from app.services.geo import in_flood
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +51,39 @@ class CoordinatorAgent:
                 finding = {"failed": True, "gaps": [f"{name} failed, check this part by hand"]}
             return {"findings": {name: finding}}
         return run
+
+    @staticmethod
+    def brief(state: dict, waiting: list[dict], requests: list[dict]) -> list[dict]:
+        """At most five short lines on what matters now, most pressing first. Each has a level and a text."""
+        lines = []
+
+        def say(level: str, text: str) -> None:
+            lines.append({"level": level, "text": text})
+
+        plans = [w["content"] for w in waiting if w["kind"] == "SOS_RESPONSE"]
+        moved = sum(w["kind"] == "REDIRECT" for w in waiting)
+        if moved:
+            say("critical", f"{moved} approved {'plan needs' if moved == 1 else 'plans need'} a new destination because of flooding.")
+        if plans:
+            urgent = sum(p["priority"] == "CRITICAL" for p in plans)
+            people = sum(r["people"] for r in requests if r["status"] in ("RECEIVED", "UNDER_REVIEW"))
+            say("critical" if urgent else "high", f"{len(plans)} {'request waits' if len(plans) == 1 else 'requests wait'} for a "
+                f"decision, covering {people} {'person' if people == 1 else 'people'}. {urgent or 'None'} "
+                f"{'is' if urgent == 1 else 'are'} critical.")
+        boats = [t for t in state["teams"] if t["has_boat"]]
+        free, wanted = sum(t["status"] == "AVAILABLE" for t in boats), sum(p["needs_boat"] for p in plans)
+        if wanted > free:
+            busy = any(r["status"] == "DISPATCHED" for r in requests)
+            say("high", f"{wanted} {'request needs' if wanted == 1 else 'requests need'} a boat and {free} of {len(boats)} "
+                f"{'is' if free == 1 else 'are'} free. " + ("Mark finished rescues as resolved to free teams."
+                                                          if busy and not free else "Decide the most urgent first."))
+        flooded = [p["name"] for p in state["hospitals"] + state["shelters"] if in_flood((p["lat"], p["lon"]), state["zones"])]
+        if flooded:
+            say("high", f"Flooded and not used by the agents: {', '.join(flooded)}.")
+        dry = [h for h in state["hospitals"] if h["name"] not in flooded]
+        if state["zones"] and not sum(h["icu_capacity"] for h in dry):
+            say("high", "No ICU bed is free outside the flood.")
+        return lines[:5]
 
     @staticmethod
     def _merge(state: SharedState) -> dict:

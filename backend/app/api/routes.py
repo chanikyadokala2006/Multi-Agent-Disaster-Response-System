@@ -321,6 +321,11 @@ def update_disaster(disaster_id: int, body: DisasterUpdate, db: Db, user: Offici
     return workflow.as_dict(disaster)
 
 
+@router.get("/overview")
+def overview(db: Db, _: Official):
+    return workflow.overview(db)
+
+
 @router.get("/recommendations")
 def recommendations(db: Db, _: Official, status: Literal["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"] = "PENDING"):
     rows = listing(db, select(Recommendation).where(Recommendation.status == status)
