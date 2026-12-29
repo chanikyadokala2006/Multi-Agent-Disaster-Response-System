@@ -1,6 +1,6 @@
 # Flood scenario test results
 
-Run 2026-12-29T10:13:48+00:00 UTC, commit 05fab86, sqlite, Python 3.13.18, Linux x86_64, 4 cores.
+Run 2026-12-29T10:16:04+00:00 UTC, commit bfe2633, sqlite, Python 3.13.18, Linux x86_64, 4 cores.
 
 All places, people and events are simulated. A script played the official's part.
 
@@ -20,14 +20,14 @@ All places, people and events are simulated. A script played the official's part
 | A second decision on the same recommendation was refused | Pass | HTTP 409 |
 | The citizen had no alert before approval and one after | Pass |  |
 | The official's page received live updates | Pass | {'everything': 43, 'sos': 11, 'recommendations': 11} |
-| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3665, 'errors': 0, 'median_ms': 3.7, 'p95_ms': 31.2, 'max_ms': 163.9} |
+| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3647, 'errors': 0, 'median_ms': 3.7, 'p95_ms': 31.5, 'max_ms': 176.9} |
 
 ## Timing
 
 - Reply to the citizen after sending an SOS: 4.6 ms (one request)
-- SOS saved to first recommendation: median 17.0 ms, longest 31.6 ms
+- SOS saved to first recommendation: median 16.7 ms, longest 27.5 ms
 - Plans replaced because conditions changed: 50
-- Load test: 20 users, 20 s, 3665 read requests, 0 errors, median 3.7 ms, 95th percentile 31.2 ms, longest 163.9 ms
+- Load test: 20 users, 20 s, 3647 read requests, 0 errors, median 3.7 ms, 95th percentile 31.5 ms, longest 176.9 ms
 
 The server and the test ran on the same machine, so network delay is not included. The agents are rule-based, so there is no language model delay either.
 
@@ -94,8 +94,8 @@ The server and the test ran on the same machine, so network delay is not include
 
 | Time (UTC) | User | Action |
 |---|---|---|
-| 10:13:53.781 | 3 | SOS_SUBMITTED |
-| 10:13:53.813 | system | RECOMMENDATION_CREATED |
-| 10:13:53.842 | 1 | RECOMMENDATION_APPROVED |
-| 10:13:53.843 | 1 | ALERT_ISSUED |
-| 10:13:59.681 | 1 | SOS_RESOLVED |
+| 10:16:09.457 | 3 | SOS_SUBMITTED |
+| 10:16:09.484 | system | RECOMMENDATION_CREATED |
+| 10:16:09.515 | 1 | RECOMMENDATION_APPROVED |
+| 10:16:09.515 | 1 | ALERT_ISSUED |
+| 10:16:15.347 | 1 | SOS_RESOLVED |
