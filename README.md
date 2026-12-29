@@ -2,14 +2,43 @@
 
 A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The people, hospitals and shelters are invented. Do not use it for real emergencies.
 
-## Run it on a Mac (no Docker needed)
+## Download and run it
 
-1. Install Python 3.13 from [python.org](https://www.python.org/downloads/) if you do not have Python 3.11 or newer.
-2. Open Terminal, type `cd ` with a space, drag this folder onto the window and press Return.
-3. Run `bash start.sh`. The first run needs the internet and takes a few minutes.
-4. Open <http://localhost:8000>.
+You need these three free programs. Install the normal version of each.
 
-If you cloned the code from GitHub instead of using the zip, build the website first: `cd frontend && npm install && npm run build`.
+| Program | What it is for |
+|---|---|
+| [Git](https://git-scm.com/downloads) | Downloads the code and shares your changes |
+| [Python 3.13](https://www.python.org/downloads/) (3.11 or newer works) | Runs the app. On Windows, tick **Add python.exe to PATH** if the installer shows it |
+| [Node.js](https://nodejs.org/) (LTS version) | Builds the website |
+
+On a Mac older than macOS 13.5, the newest Node.js may not install. Ask a teammate for the zip, which has the website already built, or work on the Python code only.
+
+### Windows
+
+Open **Command Prompt** from the Start menu and run these lines one at a time:
+
+```bat
+git clone https://github.com/chanikyadokala2006/Multi-Agent-Disaster-Response-System.git
+cd Multi-Agent-Disaster-Response-System
+start.bat
+```
+
+In PowerShell, type `.\start.bat` instead of `start.bat`.
+
+### Mac
+
+Open **Terminal** and run these lines one at a time:
+
+```bash
+git clone https://github.com/chanikyadokala2006/Multi-Agent-Disaster-Response-System.git
+cd Multi-Agent-Disaster-Response-System
+bash start.sh
+```
+
+### Then, on both
+
+The first run needs the internet and takes a few minutes. When the window says so, open <http://localhost:8000> and log in with one of these accounts. Press Control+C in the window to stop the app.
 
 | Role | Email | Password |
 |---|---|---|
@@ -25,8 +54,8 @@ These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before t
 Without a key, the app works with its fixed rules only. To let the agents reason with an AI model:
 
 1. Make a free key at [console.groq.com/keys](https://console.groq.com/keys). No bank card is needed.
-2. Stop the app with Control+C, then run `bash start.sh key` and paste the key. Nothing shows while you paste. It is saved in the `.env` file on your computer. Never share it or put it on GitHub.
-3. The same command checks that the AI models answer. Then run `bash start.sh` again.
+2. Stop the app with Control+C, then run `start.bat key` (Windows) or `bash start.sh key` (Mac). Paste the key and press Enter. Nothing shows while you paste. It is saved in the `.env` file on your computer. Never share it or put it on GitHub.
+3. The same command checks that the AI models answer. Then start the app again.
 
 What happens with a key:
 
@@ -61,7 +90,7 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 |---|---|---|
 | Rain forecast | Government, **Disasters and shelters**, **Get the latest forecast** | Open-Meteo, no key needed |
 | News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
-| Real roads | Already included. To update them, run `backend/.venv/bin/python scripts/download_roads.py`, then restart | OpenStreetMap, in `backend/data/roads.json` |
+| Real roads | Already included. To update them, run `scripts/download_roads.py` with the Python in `backend/.venv`, then restart | OpenStreetMap, in `backend/data/roads.json` |
 
 Road data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright).
 
@@ -71,15 +100,54 @@ Citizen names, notes and locations are never sent to these three services. The A
 
 Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
 
-## Tests
+## Work on the code
+
+Run the start file once first, because it installs the Python packages. Then use two windows, both opened in the main folder. Changes show up as soon as you save a file.
+
+| | Windows (Command Prompt) | Mac |
+|---|---|---|
+| Window 1, the server | `cd backend`<br>`.venv\Scripts\python -m uvicorn app.main:app --reload` | `cd backend`<br>`.venv/bin/python -m uvicorn app.main:app --reload` |
+| Window 2, the website | `cd frontend`<br>`npm ci`<br>`npm run dev` | `cd frontend`<br>`npm ci`<br>`npm run dev` |
+
+Open <http://localhost:3000> while you work. The page at port 8000 shows the last built website. To update it, for example after `git pull`, run `npm run build` in the `frontend` folder.
+
+### Share your changes
+
+Work on your own branch, so nobody breaks the main version:
 
 ```bash
-cd backend && .venv/bin/python -m pip install -r requirements-dev.txt && .venv/bin/python -m pytest
-cd frontend && npm install && npm test
-backend/.venv/bin/python scripts/run_flood_test.py      # from the main folder, about a minute
+git switch main
+git pull
+git switch -c my-change
+git add .
+git commit -m "Say what you changed"
+git push -u origin my-change
 ```
 
-The last one runs the flood end to end and writes `results/flood_test.md`.
+Then open the repository on GitHub and press **Compare & pull request**. You need to be a collaborator to push. The owner can add you under **Settings**, **Collaborators**.
+
+Git ignores `.env`, the database and the installed packages, so your key and test data stay on your computer.
+
+### Tests
+
+| | Windows (Command Prompt) | Mac |
+|---|---|---|
+| Server | `cd backend`<br>`.venv\Scripts\python -m pip install -r requirements-dev.txt`<br>`.venv\Scripts\python -m pytest` | `cd backend`<br>`.venv/bin/python -m pip install -r requirements-dev.txt`<br>`.venv/bin/python -m pytest` |
+| Website | `cd frontend`<br>`npm test` | `cd frontend`<br>`npm test` |
+| Whole flood, from the main folder | `backend\.venv\Scripts\python scripts\run_flood_test.py` | `backend/.venv/bin/python scripts/run_flood_test.py` |
+
+The flood test takes about a minute and writes `results/flood_test.md`. GitHub also runs the server and website tests on Windows and Mac for every pull request.
+
+## If something goes wrong
+
+| Message or problem | What to do |
+|---|---|
+| Python 3.11 or newer is needed | Install Python from the link above, close the window, open a new one and try again |
+| The website is not built yet | Install Node.js, open a new window and try again |
+| `git` or `npm` is not recognized, or command not found | Install that program, then open a new window |
+| The port is already in use | Another copy is running. Stop it with Control+C, or use another port: `set PORT=8001` then `start.bat` on Windows, `PORT=8001 bash start.sh` on a Mac |
+| The page looks old after `git pull` | Run `npm ci` and `npm run build` in the `frontend` folder |
+| You want fresh data | Stop the app and delete `backend/disaster.db` |
 
 ## Where things are
 

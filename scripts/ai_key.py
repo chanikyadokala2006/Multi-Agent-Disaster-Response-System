@@ -1,4 +1,6 @@
-"""Saves the AI key in the .env file and checks that every model can use a tool. Run: bash start.sh key
+"""Saves the AI key in the .env file and checks that every model can use a tool. 
+
+Mac and Linux: bash start.sh key. Windows: start.bat key
 
 The key is typed without being shown, stays on this computer and is never written to the logs.
 """
@@ -9,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / ".env"
+START = "start.bat" if os.name == "nt" else "bash start.sh"
 
 
 def save(name: str, value: str) -> None:
@@ -46,7 +49,7 @@ def main() -> int:
             print(f"{'OK  ' if good else 'ODD '} {model} used {used or 'no tool'} and answered: {answer['level'][:80]}")
         except (ModelDown, BadAnswer) as error:
             print(f"FAIL {model}: {error}")
-    print(f"{working} of {len(settings.AI_MODELS)} models work. " + ("Now run: bash start.sh" if working else "The app still works with its rules."))
+    print(f"{working} of {len(settings.AI_MODELS)} models work. " + (f"Now run: {START}" if working else "The app still works with its rules."))
     return 0 if working else 1
 
 

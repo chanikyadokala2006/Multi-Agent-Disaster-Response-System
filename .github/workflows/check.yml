@@ -1,0 +1,58 @@
+# Checks that the app installs, starts and passes its tests on Windows and Mac.
+name: Windows and Mac
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Start the app the way the README says
+        shell: python
+        run: |
+          import os, subprocess, sys, time, urllib.request
+          command = "start.bat" if os.name == "nt" else "bash start.sh"
+          app = subprocess.Popen(command, shell=True, stdin=subprocess.DEVNULL)
+          for _ in range(300):
+              time.sleep(1)
+              if app.poll() is not None:
+                  sys.exit(f"The start file stopped with code {app.returncode}")
+              try:
+                  health = urllib.request.urlopen("http://127.0.0.1:8000/api/health").read()
+                  page = urllib.request.urlopen("http://127.0.0.1:8000/").read()
+              except OSError:
+                  continue
+              assert b'"ok"' in health and b"<script" in page
+              print("The app and the website answer")
+              stop = f"taskkill /F /T /PID {app.pid}" if os.name == "nt" else "pkill -f uvicorn"
+              subprocess.run(stop, shell=True)
+              sys.exit(0)
+          sys.exit("The app did not answer within five minutes")
+      - name: Test the website
+        working-directory: frontend
+        run: npm test
+      - name: Test the server on Windows
+        if: runner.os == 'Windows'
+        working-directory: backend
+        run: |
+          .venv\Scripts\python -m pip install -q -r requirements-dev.txt
+          .venv\Scripts\python -m pytest -q
+      - name: Test the server on Mac
+        if: runner.os == 'macOS'
+        working-directory: backend
+        run: |
+          .venv/bin/python -m pip install -q -r requirements-dev.txt
+          .venv/bin/python -m pytest -q

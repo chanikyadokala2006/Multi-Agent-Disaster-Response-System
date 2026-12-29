@@ -12,8 +12,12 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 if [ ! -f frontend/dist/index.html ]; then
-  echo "The website is not built yet. Run: cd frontend && npm install && npm run build"
-  exit 1
+  if ! command -v npm >/dev/null; then
+    echo "The website is not built yet. Install Node.js from https://nodejs.org/ and run this again."
+    exit 1
+  fi
+  echo "Building the website. This is only needed once."
+  (cd frontend && npm ci --no-fund --no-audit && npm run build)
 fi
 
 [ -d backend/.venv ] || "$PY" -m venv backend/.venv

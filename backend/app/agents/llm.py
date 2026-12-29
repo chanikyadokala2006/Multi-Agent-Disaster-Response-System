@@ -112,7 +112,7 @@ def chat(messages: list[dict], tools: list[dict], choice: str, background: bool,
     if res.status_code == 400:
         raise BadAnswer(f"{host} refused the request (error 400)")
     if res.status_code in (401, 403):
-        raise ModelDown(f"The AI service at {host} did not accept the key. Run: bash start.sh key", 300, try_another=False)
+        raise ModelDown(f"The AI service at {host} did not accept the key. Save a new one with the start file (see the README).", 300, try_another=False)
     if res.status_code == 404:
         raise ModelDown(f"The AI service at {host} does not know the model {model}. Check AI_MODEL in the .env file.", 3600)
     if res.status_code == 429:
