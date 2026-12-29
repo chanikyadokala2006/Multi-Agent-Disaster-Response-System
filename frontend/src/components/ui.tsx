@@ -14,8 +14,8 @@ export function Panel({ title, icon, extra, children }: { title: string; icon?: 
 }
 
 const TONES: Record<string, string> = {
-  CRITICAL: 'critical', REJECTED: 'critical', DISPUTED: 'critical', FALSE: 'critical',
-  HIGH: 'high', UNDER_REVIEW: 'high', UNVERIFIED: 'high', DEPLOYED: 'high',
+  CRITICAL: 'critical', REJECTED: 'critical', DISPUTED: 'critical', FALSE: 'critical', FLOODED: 'critical',
+  HIGH: 'high', UNDER_REVIEW: 'high', UNVERIFIED: 'high', DEPLOYED: 'high', RUNNING_SHORT: 'high',
   DISPATCHED: 'active', RESOLVED: 'active', CORROBORATED: 'active', VERIFIED: 'active', AVAILABLE: 'active',
 };
 

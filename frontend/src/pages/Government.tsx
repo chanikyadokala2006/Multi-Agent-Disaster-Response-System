@@ -71,7 +71,7 @@ function SimulationPanel() {
   return (
     <Panel title="Flood simulation" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{words(run.status)}, {run.events.length} of {run.total_events} events</span>}>
       <form className="row end" onSubmit={start}>
-        <NumberField label="Seconds between events" value={pace} onChange={setPace} max={60} step={0.5} />
+        <NumberField label="Seconds between events" value={pace} onChange={setPace} max={60} step={0.1} />
         <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start flood</button>
       </form>
       <p className="dim">Starting again resets hospital, shelter and team numbers. The audit trail is kept.</p>

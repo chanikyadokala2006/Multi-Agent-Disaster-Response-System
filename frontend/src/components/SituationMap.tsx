@@ -34,7 +34,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
   const { data: roads } = useData<[Point, Point][]>('/roads');
 
   useEffect(() => {
-    const m = L.map(box.current!).setView([17.74, 83.28], 13);
+    const m = L.map(box.current!, { zoomSnap: 0.25 }).fitBounds([[17.698, 83.238], [17.782, 83.322]]);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(m);
@@ -60,9 +60,9 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
       L.polyline(r.path, { color: '#7e22ce', weight: 4 }).bindTooltip(r.label).addTo(g);
     });
     situation?.hospitals.forEach((h) => marker([h.lat, h.lon], 'H', COLORS.hospital,
-      `${h.name}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
+      `${h.name}${h.flooded ? ' (flooded)' : ''}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
     situation?.shelters.forEach((s) => marker([s.lat, s.lon], 'S', COLORS.shelter,
-      `${s.name}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
+      `${s.name}${s.flooded ? ' (flooded)' : ''}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
     situation?.teams?.forEach((t) => marker([t.lat, t.lon], 'T', COLORS.team, `${t.name}: ${t.status.toLowerCase()}`).addTo(g));
     requests.forEach((r) => marker([r.lat, r.lon], '!', COLORS.sos, `SOS #${r.id}: ${r.emergency_type}, ${r.severity}`).addTo(g));
     if (picked) marker(picked, 'X', COLORS.me, 'Your chosen location').addTo(g);
@@ -75,7 +75,7 @@ export default function SituationMap({ situation, requests = [], routes = [], pi
         <b style={{ background: COLORS.hospital }}>H</b> Hospital <b style={{ background: COLORS.shelter }}>S</b> Shelter{' '}
         {situation?.teams && <><b style={{ background: COLORS.team }}>T</b> Rescue team </>}
         {requests.length > 0 && <><b style={{ background: COLORS.sos }}>!</b> SOS </>}
-        Blue circle: flood zone. Grey lines: simulated roads.
+        <span>Blue circle: flood zone. Grey lines: simulated roads.</span>
       </p>
     </div>
   );

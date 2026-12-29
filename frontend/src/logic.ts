@@ -12,6 +12,8 @@ export const words = (code: string) => {
 export const time = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+export const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
+
 export const freePlaces = (s: Shelter) => s.capacity - s.occupancy;
 
 export const isShort = (h: Hospital) => h.available_beds < 3 || h.medical_kits < 5 || h.ambulances < 1;
@@ -35,4 +37,22 @@ export function recTitle(rec: Recommendation): string {
   if (rec.kind === 'SOS_RESPONSE') return `Response to SOS #${rec.sos_request_id}`;
   if (rec.kind === 'DISASTER_ASSESSMENT') return `Change severity to ${words(rec.content.severity)}`;
   return 'Move resources between hospitals';
+}
+
+/** Turn one agent's finding into short "label: value" lines an official can read. */
+export function explain(finding: object): [string, string][] {
+  const show = (v: unknown): string => {
+    if (v === null || v === undefined) return 'none';
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    if (Array.isArray(v)) return v.map(show).join('; ');
+    if (typeof v !== 'object') return String(v);
+    const o = v as Record<string, unknown>;
+    if ('distance_km' in o && 'flooded_km' in o) return `${o.distance_km} km, ${o.flooded_km} km of it flooded`;
+    if ('name' in o) return String(o.name);
+    if ('item' in o) return `${o.amount} ${words(String(o.item)).toLowerCase()} from ${o.from} to ${o.to}`;
+    return Object.entries(o).map(([k, n]) => `${k} +${n}`).join(', ');
+  };
+  return Object.entries(finding)
+    .filter(([, v]) => !(Array.isArray(v) && v.length === 0))
+    .map(([k, v]) => [words(k), show(v)]);
 }

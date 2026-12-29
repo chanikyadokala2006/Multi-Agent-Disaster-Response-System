@@ -1,109 +1,56 @@
-# Multi-Agent Disaster Response System 🛡️⚡
+# Multi-Agent Disaster Response System
 
-A full-stack, real-time autonomous multi-agent disaster response platform built for emergency simulation, resource distribution, and tactical coordination.
+A university prototype. Six agents recommend how to respond to a disaster, and a government official approves or rejects every recommendation. All data is simulated. Do not use it for real emergencies.
 
----
+## Run it on a Mac (no Docker needed)
 
-## 📥 1. Cloning & Repository Setup
+1. Install Python 3.13 from [python.org](https://www.python.org/downloads/) if you do not have Python 3.11 or newer.
+2. Open Terminal, type `cd ` with a space, drag this folder onto the window and press Return.
+3. Run `bash start.sh`. The first run needs the internet and takes a few minutes.
+4. Open <http://localhost:8000>.
 
-### Clone the Repository
+If you cloned the code from GitHub instead of using the zip, build the website first: `cd frontend && npm install && npm run build`.
+
+| Role | Email | Password |
+|---|---|---|
+| Government | government@demo.local | demo1234 |
+| Medical | medical@demo.local | demo1234 |
+| Citizen | citizen@demo.local | demo1234 |
+| News | news@demo.local | demo1234 |
+
+These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before the first run to change the password. To start again with fresh data, stop the app and delete `backend/disaster.db`.
+
+## Five-minute demo
+
+1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
+2. Government: press **Start flood**. Requests, news and rising water arrive every few seconds.
+3. Government: press **Why?** on the top recommendation to see each agent's reasons, then **Show routes**.
+4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
+5. Government: approve the plan for that SOS. The alert appears in the Citizen tab straight away.
+6. Government: reject another plan. A reason is required and no alert is sent.
+7. Government: open **Audit trail** to see who did what.
+
+## Run it with Docker
+
+`docker compose up --build`, then open <http://localhost:3000>. This uses PostgreSQL. This Docker setup has not been tested yet.
+
+## Tests
+
 ```bash
-git clone https://github.com/YOUR_ORGANIZATION/YOUR_REPO_NAME.git
-cd "Multi Agent Disaster Response System"
+cd backend && .venv/bin/python -m pip install -r requirements-dev.txt && .venv/bin/python -m pytest
+cd frontend && npm install && npm test
+backend/.venv/bin/python scripts/run_flood_test.py      # from the main folder, about a minute
 ```
 
-### Environment Configuration
-Copy the example environment file:
-```bash
-cp .env.example .env
-```
+The last one runs the flood end to end and writes `results/flood_test.md`.
 
----
+## Where things are
 
-## 🐳 2. Running with Docker (Recommended for Group Setup)
-
-Ensure [Docker Desktop](https://www.docker.com/products/docker-desktop/) is installed and running.
-
-### Start All Services (Database + Backend + Frontend)
-```bash
-docker compose up --build
-```
-
-### Run in Background (Detached Mode)
-```bash
-docker compose up -d --build
-```
-
-### Stop All Services
-```bash
-docker compose down
-```
-
-### View Live Container Logs
-```bash
-docker compose logs -f
-```
-
----
-
-## 💻 3. Running Services Locally (Individual Development)
-
-### 🐍 Backend (Python FastAPI)
-
-1. **Navigate to backend directory**:
-   ```bash
-   cd backend
-   ```
-2. **Create & activate virtual environment**:
-   - **Linux/macOS**:
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-   - **Windows (PowerShell)**:
-     ```bash
-     python -m venv .venv
-     .\.venv\Scripts\Activate.ps1
-     ```
-3. **Install Dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. **Run FastAPI Server**:
-   ```bash
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-   ```
-   - API Server: `http://localhost:8000`
-   - Interactive Docs: `http://localhost:8000/docs`
-
----
-
-### ⚛️ Frontend (React / Vite)
-
-1. **Navigate to frontend directory**:
-   ```bash
-   cd frontend
-   ```
-2. **Install Dependencies**:
-   ```bash
-   npm install
-   ```
-3. **Run Development Server**:
-   ```bash
-   npm run dev
-   ```
-   - Dashboard: `http://localhost:3000`
-
-4. **Build for Production**:
-   ```bash
-   npm run build
-   ```
-
----
-
-## 📦 4. Tech Stack Overview
-
-- **Backend**: FastAPI, Uvicorn, LangGraph / LangChain, Celery, Redis, SQLAlchemy, GeoPy, Shapely
-- **Frontend**: React, Vite, TailwindCSS / Shadcn UI
-- **Database**: PostgreSQL (with PostGIS support)
-- **Containerization**: Docker & Docker Compose
+| Folder | What it holds |
+|---|---|
+| `backend/app/agents` | The six agents and the LangGraph coordinator |
+| `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
+| `backend/app/services/scenario.py` | The flood scenario and starting data |
+| `backend/app/api/routes.py` | The API and role permissions |
+| `frontend/src` | The four dashboards |
+| `DESIGN_NOTES.md` | What is built, design guesses, and what is left |

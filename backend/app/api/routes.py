@@ -13,7 +13,7 @@ from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, 
                                SOSRequest, Shelter, SimulationEvent, SimulationRun, User)
 from app.security import check_password, close_session, hash_password, open_session, user_for_token
 from app.services import scenario, workflow
-from app.services.geo import ROADS, in_area, point
+from app.services.geo import ROADS, in_area, in_flood, point
 from app.services.realtime import hub
 
 router = APIRouter()
@@ -139,6 +139,8 @@ def situation(db: Db, user: AnyUser):
     data = {"disasters": listing(db, select(Disaster).where(Disaster.status == "ACTIVE")),
             "hospitals": listing(db, select(Hospital).order_by(Hospital.id)),
             "shelters": listing(db, select(Shelter).order_by(Shelter.id))}
+    for place in data["hospitals"] + data["shelters"]:
+        place["flooded"] = in_flood((place["lat"], place["lon"]), data["disasters"])
     if user.role in ("GOVERNMENT", "MEDICAL"):
         data["teams"] = listing(db, select(RescueTeam).order_by(RescueTeam.id))
     return data

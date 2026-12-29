@@ -27,3 +27,7 @@ postgres_data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local demo database
+*.db
+*.db-*

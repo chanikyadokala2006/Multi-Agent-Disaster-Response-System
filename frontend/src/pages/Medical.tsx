@@ -36,7 +36,7 @@ function HospitalForm({ hospital, onDone }: { hospital: Hospital; onDone: () => 
     <NumberField label={label} value={form[key]} max={10000} onChange={(v) => setForm({ ...form, [key]: v })} />;
   return (
     <form className="fields rec" onSubmit={save}>
-      <h3>{hospital.name} {isShort(hospital) && <Badge value="HIGH" />}{isShort(hospital) && <span className="dim"> running short</span>}</h3>
+      <h3>{hospital.name} {hospital.flooded && <Badge value="FLOODED" />} {isShort(hospital) && <Badge value="RUNNING_SHORT" />}</h3>
       {field('available_beds', 'Free beds')}
       {field('icu_capacity', 'Free ICU beds')}
       {field('ambulances', 'Free ambulances')}

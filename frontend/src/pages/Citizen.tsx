@@ -4,7 +4,7 @@ import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import SituationMap from '../components/SituationMap';
 import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
-import { freePlaces, words } from '../logic';
+import { freePlaces, people as countPeople, words } from '../logic';
 import type { Point, Route, Severity, Situation, Sos } from '../types';
 
 const TYPES = ['MEDICAL', 'TRAPPED', 'EVACUATION', 'SUPPLIES'] as const;
@@ -77,13 +77,13 @@ export default function Citizen() {
           {mine.data?.length === 0 && <Empty>You have not sent an SOS.</Empty>}
           <ul className="list">
             {mine.data?.map((s) => (
-              <li key={s.id} className="row between"><span>SOS #{s.id}: {words(s.emergency_type)}, {s.people} people</span><Badge value={s.status} /></li>
+              <li key={s.id} className="row between"><span>SOS #{s.id}: {words(s.emergency_type)}, {countPeople(s.people)}</span><Badge value={s.status} /></li>
             ))}
           </ul>
         </Panel>
         <Panel title="Shelters" icon={<Home size={18} color="var(--accent-emerald)" />}>
           <ul className="list">
-            {situation.data?.shelters.map((s) => <li key={s.id} className="row between"><span>{s.name}</span><span>{freePlaces(s)} of {s.capacity} places free</span></li>)}
+            {situation.data?.shelters.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">Flooded, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
           </ul>
         </Panel>
       </div>

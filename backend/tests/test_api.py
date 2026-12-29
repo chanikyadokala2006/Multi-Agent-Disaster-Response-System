@@ -63,6 +63,11 @@ def test_citizens_cannot_see_each_other(client, gov, flood, send_sos, plans):
     assert "teams" not in client.get("/api/situation", headers=other).json()
 
 
+def test_everyone_is_told_which_shelters_are_flooded(client, citizen, flood):
+    rows = client.get("/api/situation", headers=citizen).json()["shelters"]
+    assert [s["name"] for s in rows if s["flooded"]] == ["Riverbank School"]
+
+
 def test_negative_capacity_is_refused(client, as_role):
     body = {"available_beds": -1, "icu_capacity": 1, "ambulances": 1, "medical_kits": 1}
     assert client.put("/api/hospitals/1", json=body, headers=as_role("medical")).status_code == 422

@@ -9,9 +9,9 @@ export interface Disaster {
 }
 export interface Hospital {
   id: number; name: string; lat: number; lon: number;
-  available_beds: number; icu_capacity: number; ambulances: number; medical_kits: number;
+  available_beds: number; icu_capacity: number; ambulances: number; medical_kits: number; flooded: boolean;
 }
-export interface Shelter { id: number; name: string; lat: number; lon: number; capacity: number; occupancy: number }
+export interface Shelter { id: number; name: string; lat: number; lon: number; capacity: number; occupancy: number; flooded: boolean }
 export interface Team { id: number; name: string; lat: number; lon: number; has_boat: boolean; status: string }
 export interface Situation { disasters: Disaster[]; hospitals: Hospital[]; shelters: Shelter[]; teams?: Team[] }
 export interface Sos {

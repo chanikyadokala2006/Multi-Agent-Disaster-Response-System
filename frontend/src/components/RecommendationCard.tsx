@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request, useAction } from '../api';
-import { planSteps, recTitle, words } from '../logic';
+import { explain, people, planSteps, recTitle, words } from '../logic';
 import type { Point, Recommendation, Sos } from '../types';
 import { Badge, ErrorNote } from './ui';
 
@@ -33,7 +33,7 @@ export default function RecommendationCard({ rec, sos, onRoute, onDone }: Props)
         <h3>{recTitle(rec)}</h3>
         {plan && <Badge value={plan.priority} />}
       </div>
-      {sos && <p className="dim">{words(sos.emergency_type)}, reported as {words(sos.severity).toLowerCase()}, {sos.people} people. {sos.note}</p>}
+      {sos && <p className="dim">{words(sos.emergency_type)}, reported as {words(sos.severity).toLowerCase()}, {people(sos.people)}. {sos.note}</p>}
       <p>If you approve:</p>
       <ul className="steps">{steps.map((s) => <li key={s}>{s}</li>)}</ul>
       {gaps.length > 0 && (
@@ -56,10 +56,10 @@ export default function RecommendationCard({ rec, sos, onRoute, onDone }: Props)
         </button>
       </div>
       {why && Object.entries(why).map(([agent, finding]) => (
-        <details key={agent} open={agent === 'RescueAgent' || agent === 'AssessmentAgent'}>
-          <summary>{agent}</summary>
-          <pre>{JSON.stringify(finding, (key, value) => (key === 'path' ? undefined : value), 2)}</pre>
-        </details>
+        <div key={agent} className="why">
+          <h4>{agent.replace('Agent', ' agent')}</h4>
+          <dl>{explain(finding).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        </div>
       ))}
     </article>
   );

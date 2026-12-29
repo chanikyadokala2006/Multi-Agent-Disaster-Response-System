@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isShort, planSteps, recTitle, words } from './logic';
+import { explain, isShort, planSteps, recTitle, words } from './logic';
 import type { Plan, Recommendation } from './types';
 
 const plan: Plan = {
@@ -26,9 +26,16 @@ it('names each kind of recommendation', () => {
 });
 
 it('flags hospitals that are running short', () => {
-  const h = { id: 1, name: '', lat: 0, lon: 0, available_beds: 9, icu_capacity: 0, ambulances: 1, medical_kits: 9 };
+  const h = { id: 1, name: '', lat: 0, lon: 0, available_beds: 9, icu_capacity: 0, ambulances: 1, medical_kits: 9, flooded: false };
   expect(isShort(h)).toBe(false);
   expect(isShort({ ...h, medical_kits: 4 })).toBe(true);
 });
 
 it('turns codes into words', () => expect(words('UNDER_REVIEW')).toBe('Under review'));
+
+it('explains an agent finding in plain lines', () => {
+  expect(explain({ score: 95, score_parts: { 'severity CRITICAL': 70, 'type MEDICAL': 15 }, needs_boat: true, team: null, gaps: [],
+    route: { path: [], distance_km: 3, flooded_km: 1 } })).toEqual([
+    ['Score', '95'], ['Score parts', 'severity CRITICAL +70, type MEDICAL +15'], ['Needs boat', 'yes'], ['Team', 'none'],
+    ['Route', '3 km, 1 km of it flooded']]);
+});
