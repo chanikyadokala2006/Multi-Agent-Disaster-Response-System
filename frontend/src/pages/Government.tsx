@@ -3,17 +3,22 @@ import { useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import DecisionDesk from '../components/DecisionDesk';
+import { Closures, WhatIfPanel } from '../components/DisasterTools';
 import LogFeed from '../components/LogFeed';
+import Messages from '../components/Messages';
 import NewsList from '../components/NewsList';
+import ReportPanel from '../components/ReportPanel';
 import SituationMap from '../components/SituationMap';
+import { SupplyList } from '../components/Supplies';
 import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
 import { words } from '../logic';
 import type { Disaster, NewsRefresh, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
+const SCENARIOS = ['FLOOD', 'EARTHQUAKE', 'WILDFIRE'] as const;
 const NONE: Sos[] = [];
-const TABS = ['Decisions', 'Requests', 'Disasters and shelters', 'News and alerts', 'Audit trail', 'Testing'] as const;
+const TABS = ['Decisions', 'Messages', 'Requests', 'Disasters and roads', 'Shelters and supplies', 'News and alerts', 'Report', 'Audit trail', 'Testing'] as const;
 
 export default function Government() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Decisions');
@@ -34,8 +39,18 @@ export default function Government() {
       <ErrorNote text={situation.error || sos.error || recs.error} />
       {tab === 'Decisions' && <DecisionDesk situation={situation.data} requests={sos.data ?? NONE} recs={recs.data} onDone={refresh} />}
       {tab === 'Requests' && <Requests rows={sos.data ?? NONE} onDone={refresh} />}
-      {tab === 'Disasters and shelters' && <Disasters rows={situation.data?.disasters ?? []} shelters={situation.data?.shelters ?? []} onDone={refresh} />}
-      {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews /><NewsList canJudge /></div><Alerts /></div>}
+      {tab === 'Messages' && <Messages situation={situation.data} onDone={refresh} />}
+      {tab === 'Disasters and roads' && <Disasters situation={situation.data} onDone={refresh} />}
+      {tab === 'Shelters and supplies' && (
+        <div className="split even">
+          <Panel title="Shelter numbers">
+            <p className="dim">Saving makes the agents check every open plan again.</p>
+            {situation.data?.shelters.map((s) => <ShelterEditor key={`${s.id}-${s.capacity}-${s.occupancy}`} shelter={s} onDone={refresh} />)}
+          </Panel>
+          <SupplyList />
+        </div>)}
+      {tab === 'Report' && <ReportPanel />}
+      {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews /><NewsList canJudge /></div><Alerts canExport /></div>}
       {tab === 'Audit trail' && <LogFeed />}
       {tab === 'Testing' && <SimulationPanel />}
     </>
@@ -45,19 +60,21 @@ export default function Government() {
 function SimulationPanel() {
   const { data: run, error, reload } = useData<Simulation | null>('/simulations/latest');
   const [pace, setPace] = useState(4);
+  const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]>('FLOOD');
   const action = useAction();
   const running = run?.status === 'RUNNING';
   const start = (e: FormEvent) => {
     e.preventDefault();
-    action.run(() => request('/simulations', 'POST', { seconds_per_step: pace })).then(reload);
+    action.run(() => request('/simulations', 'POST', { seconds_per_step: pace, scenario })).then(reload);
   };
   return (
-    <Panel title="Flood test scenario" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{words(run.status)}, {run.events.length} of {run.total_events} events</span>}>
+    <Panel title="Test scenarios" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{words(run.scenario)}: {words(run.status).toLowerCase()}, {run.events.length} of {run.total_events} events</span>}>
       <form className="row end" onSubmit={start}>
+        <Pick label="Disaster" value={scenario} options={SCENARIOS} onChange={setScenario} />
         <NumberField label="Seconds between events" value={pace} onChange={setPace} max={60} step={0.1} />
-        <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start test flood</button>
+        <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start test</button>
       </form>
-      <p>Plays an invented one-hour flood to check that the agents, approvals and alerts work together. Every decision still needs you, on the Decisions page.</p>
+      <p>Plays an invented one-hour disaster to check that the agents, approvals and alerts work together. Every decision still needs you, on the Decisions page.</p>
       <p className="dim">Starting again resets hospital, shelter and team numbers. The audit trail is kept.</p>
       <ErrorNote text={error || action.error} />
       {!!run?.events.length && (
@@ -94,68 +111,84 @@ function Requests({ rows, onDone }: { rows: Sos[]; onDone: () => void }) {
   );
 }
 
-function Disasters({ rows, shelters, onDone }: { rows: Disaster[]; shelters: Shelter[]; onDone: () => void }) {
-  const [form, setForm] = useState({ type: 'FLOOD' as (typeof TYPES)[number], severity: 'MEDIUM' as Severity, lat: 17.735, lon: 83.275, radius_km: 1.5, water_level_m: 1 });
+function Disasters({ situation, onDone }: { situation?: Situation; onDone: () => void }) {
+  const rows = situation?.disasters ?? [];
+  const [form, setForm] = useState({ type: 'FLOOD' as (typeof TYPES)[number], severity: 'MEDIUM' as Severity, lat: 17.735, lon: 83.275, radius_km: 1.5, water_level_m: 1, magnitude: 5.5 });
   const { busy, error, run } = useAction();
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
-  const submit = (e: FormEvent) => { e.preventDefault(); run(() => request('/disasters', 'POST', form)).then(onDone); };
+  const submit = (e: FormEvent) => { e.preventDefault(); 
+    const water = form.type === 'FLOOD' || form.type === 'CYCLONE';
+    run(() => request('/disasters', 'POST', { ...form, water_level_m: water ? form.water_level_m : 0, magnitude: form.type === 'EARTHQUAKE' ? form.magnitude : 0 })).then(onDone);
+  };
   return (
     <div className="split even">
       <div className="stack">
       <Panel title="Active disasters">
         {rows.length === 0 && <Empty>No active disaster.</Empty>}
-        {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}`} disaster={d} onDone={onDone} />)}
+        {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} onDone={onDone} />)}
       </Panel>
       <WeatherPanel />
-      <Panel title="Shelter numbers">
-        {shelters.map((s) => <ShelterEditor key={`${s.id}-${s.capacity}-${s.occupancy}`} shelter={s} onDone={onDone} />)}
-      </Panel>
       </div>
+      <div className="stack">
       <Panel title="Create a disaster record">
-        <p className="dim">Click the map to set the centre.</p>
-        <SituationMap picked={[form.lat, form.lon]} onPick={([lat, lon]) => set({ lat, lon })} />
+        <p className="dim">Click the map to set the centre, or the road that is closed.</p>
+        <SituationMap situation={situation} picked={[form.lat, form.lon]} onPick={([lat, lon]) => set({ lat, lon })} />
         <form className="fields" onSubmit={submit}>
           <Pick label="Type" value={form.type} options={TYPES} onChange={(type) => set({ type })} />
           <Pick label="Severity" value={form.severity} options={SEVERITIES} onChange={(severity) => set({ severity })} />
           <NumberField label="Radius (km)" value={form.radius_km} min={0.1} max={20} step={0.1} onChange={(radius_km) => set({ radius_km })} />
-          <NumberField label="Water level (m)" value={form.water_level_m} max={20} step={0.1} onChange={(water_level_m) => set({ water_level_m })} />
+          <Strength type={form.type} water={form.water_level_m} magnitude={form.magnitude} onChange={set} />
           <button className="btn-primary" disabled={busy}>Create disaster</button>
         </form>
         <ErrorNote text={error} />
       </Panel>
+      <Closures rows={situation?.closures ?? []} place={[form.lat, form.lon]} onDone={onDone} />
+      </div>
     </div>
   );
+}
+
+/** Water for floods and cyclones, magnitude for earthquakes, nothing for a fire. */
+function Strength({ type, water, magnitude, onChange }: { type: string; water: number; magnitude: number; onChange: (v: { water_level_m: number } | { magnitude: number }) => void }) {
+  if (type === 'EARTHQUAKE') return <NumberField label="Magnitude" value={magnitude} max={10} step={0.1} onChange={(v) => onChange({ magnitude: v })} />;
+  if (type === 'WILDFIRE') return null;
+  return <NumberField label="Water level (m)" value={water} max={20} step={0.1} onChange={(v) => onChange({ water_level_m: v })} />;
 }
 
 function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () => void }) {
   const [severity, setSeverity] = useState(disaster.severity);
   const [radius, setRadius] = useState(disaster.radius_km);
-  const [level, setLevel] = useState(disaster.water_level_m);
+  const [strength, setStrength] = useState({ water_level_m: disaster.water_level_m, magnitude: disaster.magnitude });
   const { busy, error, run } = useAction();
   const patch = (body: object) => run(() => request(`/disasters/${disaster.id}`, 'PATCH', body)).then(onDone);
   return (
-    <form className="fields rec" onSubmit={(e) => { e.preventDefault(); patch({ severity, radius_km: radius, water_level_m: level }); }}>
+    <div className="stack">
+    <form className="fields rec" onSubmit={(e) => { e.preventDefault(); patch({ severity, radius_km: radius, ...strength }); }}>
       <h3>{words(disaster.type)} #{disaster.id} {disaster.simulated && '(simulation)'}</h3>
       <Pick label="Severity" value={severity} options={SEVERITIES} onChange={setSeverity} />
       <NumberField label="Radius (km)" value={radius} min={0.1} max={20} step={0.1} onChange={setRadius} />
-      <NumberField label="Water level (m)" value={level} max={20} step={0.1} onChange={setLevel} />
+      <Strength type={disaster.type} water={strength.water_level_m} magnitude={strength.magnitude} onChange={(v) => setStrength({ ...strength, ...v })} />
       <button className="btn-primary" disabled={busy}>Save changes</button>
       <button type="button" className="btn-secondary" disabled={busy} onClick={() => patch({ status: 'CLOSED' })}>Close disaster</button>
       <ErrorNote text={error} />
     </form>
+    <WhatIfPanel disaster={disaster} />
+    </div>
   );
 }
 
 function ShelterEditor({ shelter, onDone }: { shelter: Shelter; onDone: () => void }) {
   const [capacity, setCapacity] = useState(shelter.capacity);
   const [occupancy, setOccupancy] = useState(shelter.occupancy);
+  const [water, setWater] = useState<number>(NaN); // left empty, the forecast keeps counting down
   const { busy, error, run } = useAction();
-  const save = (e: FormEvent) => { e.preventDefault(); run(() => request(`/shelters/${shelter.id}`, 'PUT', { capacity, occupancy })).then(onDone); };
+  const save = (e: FormEvent) => { e.preventDefault(); run(() => request(`/shelters/${shelter.id}`, 'PUT', { capacity, occupancy, ...(!Number.isNaN(water) && { water_l: water }) })).then(onDone); };
   return (
     <form className="fields rec" onSubmit={save}>
-      <h3>{shelter.name} {shelter.flooded && <Badge value="FLOODED" />}</h3>
+      <h3>{shelter.name} {shelter.flooded && <Badge value="IN_DANGER_ZONE" />}</h3>
       <NumberField label="Capacity" value={capacity} max={10000} onChange={setCapacity} />
       <NumberField label="People inside" value={occupancy} max={10000} onChange={setOccupancy} />
+      <label>Water in stock (l)<input type="number" min={0} max={1000000} step="any" placeholder="Not counted now" value={Number.isNaN(water) ? '' : water} onChange={(e) => setWater(e.target.valueAsNumber)} /></label>
       <button className="btn-primary" disabled={busy}>Save</button>
       <ErrorNote text={error} />
     </form>

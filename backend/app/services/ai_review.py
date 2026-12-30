@@ -5,6 +5,7 @@ the rules and may replace the plan. Without a key, or if the AI service fails, t
 """
 import json
 import logging
+import re
 import threading
 
 from sqlalchemy import func, select
@@ -15,13 +16,14 @@ from app.agents.llm import BadAnswer, ModelDown
 from app.agents.reasoning import LEVELS, ReasoningTeam
 from app.config import settings
 from app.db import SessionLocal
-from app.models.tables import AIReview, NewsReport, SOSRequest, now
+from app.models.tables import AIReview, NewsReport, PublicMessage, SOSRequest, now
 from app.services import workflow
 from app.services.realtime import hub
 
 log = logging.getLogger(__name__)
 MAX_REVIEWS = 3      # per request, so changing conditions cannot use up a free plan
 MAX_NEWS_WAITING = 5  # only the newest reports are read
+MAX_MESSAGES_WAITING = 10
 team = ReasoningTeam()
 _stop = threading.Event()
 _status = {"state": "idle", "message": "", "sos_id": None}
@@ -81,10 +83,44 @@ def refused(choices: dict, plan: dict, state: dict) -> list[str]:
     return lines
 
 
+def in_words(plan: dict) -> str:
+    """The plan as the coordinator agent reads it before it writes its advice."""
+    parts = [f"send {plan['team']['name']}" if plan["team"] else "no team is free"]
+    if plan["ambulance_from"]:
+        parts.append(f"send an ambulance from {plan['ambulance_from']['name']}")
+    parts.append(f"reserve a bed at {plan['hospital']['name']}" if plan["hospital"] else "no hospital")
+    if plan["shelter"]:
+        parts.append(f"{plan['shelter_people']} people go to {plan['shelter']['name']}")
+    if plan["kit_from"]:
+        parts.append(f"send a medical kit from {plan['kit_from']['name']}")
+    return "; ".join(parts) + "."
+
+
+def disagreements(answers: dict, plan: dict) -> list[dict]:
+    """Help that the plan sends although an agent said it is not needed. The rules never let the AI take help away."""
+    lines = []
+    medical, evacuation = answers.get("MedicalAgent", {}), answers.get("EvacuationAgent", {})
+    if plan["hospital"] and medical.get("needs_hospital") is False:
+        lines.append({"about": "hospital", "text": "The AI medical agent thinks that no hospital is needed. The plan still includes one"
+                      + (" and an ambulance" if plan["ambulance_from"] else "") + ", because only you may take help away."})
+    if plan["shelter"] and evacuation.get("shelter_id") == 0:
+        lines.append({"about": "shelter", "text": "The AI evacuation agent chose no shelter. The plan still includes one, because only you may take help away."})
+    return lines
+
+
+NAME = re.compile(r"\b(?:[A-Z]\w+ )+(?:Team(?: \d+)?|Hospital|School|Hall|Campus|Stadium|Shelter)\b")
+
+
+def names_fit(text: str, plan: dict) -> bool:
+    """False if the text names a team or place that is not in the plan, such as an invented "Medical Team"."""
+    known = [plan[k]["name"] for k in ("team", "ambulance_from", "hospital", "shelter", "kit_from") if plan[k]]
+    return all(any(name in found for name in known) for found in NAME.findall(text))
+
+
 def _next_sos(db: Session) -> SOSRequest | None:
     waiting = [(json.loads(r.content), r.sos_request_id) for r in workflow.pending(db, kind="SOS_RESPONSE")]
     for plan, sos_id in sorted(waiting, key=lambda w: (-w[0]["score"], w[1])):
-        if not plan.get("ai") and _count(db, sos_request_id=sos_id) < MAX_REVIEWS:
+        if not plan.get("ai") and not plan.get("chosen_by_official") and _count(db, sos_request_id=sos_id) < MAX_REVIEWS:
             return db.get(SOSRequest, sos_id)
     return None
 
@@ -101,6 +137,8 @@ def review_sos() -> bool:
             return False
         sos_id, facts = sos.id, workflow.as_dict(sos)
         state = {**workflow.shared_state(db), "sos": facts, "waiting": _open(db, *workflow.OPEN_SOS)}
+    state["plan"] = lambda answers: in_words(workflow.coordinator.orchestrate(
+        "SOS_RESPONSE", {**state, "sos": {**facts, "ai": choices_of(answers)}}))
     _set("working", sos_id=sos_id)
     failure, result = "", {"agents": {}}
     try:
@@ -119,14 +157,16 @@ def review_sos() -> bool:
             plan = workflow.coordinator.orchestrate("SOS_RESPONSE", {**fresh, "sos": {**facts, "ai": choices}})
             review.content = json.dumps({
                 "choices": choices, "basis": workflow.basis(plan), "ai": {
-                    "service": settings.AI_NAME, "summary": result["summary"], "changed": differences(plain, plan),
+                    "service": settings.AI_NAME, "summary": result["summary"] if names_fit(result["summary"], plan) else "",
+                    "disagrees": disagreements(result["agents"], plan), "changed": differences(plain, plan),
                     "refused": refused(choices, plan, fresh),
                     "agents": {n: {k: a[k] for k in ("question", "tools", "reason")} for n, a in result["agents"].items()}}})
         db.add(review)
         workflow.audit(db, "AI_REVIEW_FAILED" if failure else "AI_REVIEW", {
             "sos_request_id": sos_id, "model": settings.AI_NAME,
             **({"error": failure} if failure else {"changed": json.loads(review.content)["ai"]["changed"],
-                                                   "refused": json.loads(review.content)["ai"]["refused"]})})
+                                                   "refused": json.loads(review.content)["ai"]["refused"],
+                                                   "disagrees": json.loads(review.content)["ai"]["disagrees"]})})
         db.flush()
         if sos.status in workflow.OPEN_SOS and not failure:
             workflow.plan_sos(db, sos, "The AI agents reviewed the plan")
@@ -165,6 +205,44 @@ def review_news() -> bool:
     return True
 
 
+def review_message() -> bool:
+    """Read the newest public message that waits. The draft stays a draft: only an official can make it a request."""
+    with SessionLocal() as db:
+        waiting = db.scalars(select(PublicMessage).where(PublicMessage.status == "NEW").order_by(PublicMessage.id.desc())
+                             .limit(MAX_MESSAGES_WAITING)).all()
+        message = next((m for m in waiting if not _count(db, message_id=m.id)), None)
+        if not message:
+            return False
+        message_id, content, draft = message.id, message.content, json.loads(message.draft)
+        state = workflow.shared_state(db)
+    _set("working")
+    places = {p["name"]: p for p in state["hospitals"] + state["shelters"]}
+    failure, found = "", {}
+    try:
+        found = reasoning.read_message(content, draft, list(places))
+    except BadAnswer as error:
+        failure = str(error)
+    with SessionLocal() as db:
+        message = db.get(PublicMessage, message_id)
+        db.add(AIReview(message_id=message_id, model=settings.AI_NAME, status="FAILED" if failure else "DONE",
+                        content=json.dumps({"error": failure} if failure else found)))
+        if not failure and message.status == "NEW":
+            place = draft["place"]
+            if not place and (known := places.get(found["place_name"])):
+                place = {"lat": known["lat"], "lon": known["lon"], "name": f"near {known['name']}"}
+            people = min(max(found["people"], 0), 50)
+            message.draft = json.dumps({
+                **draft, "asks_for_help": found["asks_for_help"] or draft["asks_for_help"], "emergency_type": found["emergency_type"],
+                "severity": max(found["severity"], draft["severity"], key=LEVELS.index), "people": people or draft["people"],
+                "place": place, "place_words": found["place_name"], "summary": found["summary"], "read_by": settings.AI_NAME,
+                "missing": [m for m in draft["missing"] if m != "kind of help" and not (m == "place" and place)
+                            and not (m == "number of people" and people)]})
+            workflow.audit(db, "AI_MESSAGE_READ", {"message_id": message_id, "model": settings.AI_NAME})
+        db.commit()
+    hub.publish("messages", workflow.GOV)
+    return True
+
+
 def ask(question: str) -> dict:
     if not settings.AI_ENABLED:
         raise workflow.Conflict("Questions need an AI key. The README explains how to add one.")
@@ -181,7 +259,7 @@ def _loop() -> None:
     pause = 1.0
     while not _stop.wait(pause):
         try:
-            busy = review_sos() or review_news()
+            busy = review_sos() or review_message() or review_news()
             _set("idle")
             pause = 0.1 if busy else 1.0
         except ModelDown as error:

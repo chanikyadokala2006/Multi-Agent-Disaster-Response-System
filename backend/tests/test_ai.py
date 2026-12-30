@@ -36,6 +36,8 @@ class FakeService:
             return 200, call("ask_specialists", RescueAgent="Who can go?", MedicalAgent="Is anyone hurt?", EvacuationAgent="Where to?")
         if "answering the official" in role:
             return 200, call("reply", text="SOS #1 first.") if used else call("read_plans")
+        if "triage specialist" in role:
+            return 200, call("answer", **self.message)
         if "news specialist" in role:
             return 200, call("answer", **self.news) if used else call("read_records")
         if not used:
@@ -289,3 +291,58 @@ def test_another_model_takes_over_when_one_only_sends_nonsense(service):
     done = Tool("answer", "Done", None, {"text": {"type": "string"}})
     answer, _ = llm.think("test", "test", [Tool("look", "Look", lambda: 1), done])
     assert answer == {"text": "fine"} and [r["model"] for r in service.requests] == ["one", "one", "two", "two"]
+
+
+def test_a_message_in_another_language_becomes_a_draft(client, gov, flood, service):
+    text = "\u0c2e\u0c47\u0c2e\u0c41 5 \u0c2e\u0c02\u0c26\u0c3f\u0c2e\u0c3f, call 98765 43210"
+    client.post("/api/messages", json={"channel": "SMS", "messages": [text]}, headers=gov)
+    service.message = dict(asks_for_help=True, emergency_type="TRAPPED", severity="LOW", people=5, place_name="Town Hall", summary="Five people need help.")
+    assert ai_review.review_message() and not ai_review.review_message()
+    assert "43210" not in json.dumps(service.requests)
+    [message] = client.get("/api/messages", headers=gov).json()
+    draft = message["draft"]
+    assert (draft["emergency_type"], draft["people"], draft["place"]["name"]) == ("TRAPPED", 5, "near Town Hall")
+    assert draft["severity"] == "MEDIUM", "the AI may not make it less serious than the rules did"
+    assert message["status"] == "NEW" and draft["missing"] == [] and client.get("/api/sos", headers=gov).json() == []
+
+
+def test_the_ai_does_not_review_a_plan_an_official_changed(client, gov, flood, send_sos, plans, service):
+    send_sos()
+    [rec] = plans()
+    team = client.get(f"/api/recommendations/{rec['id']}/options", headers=gov).json()["team"][-1]["id"]
+    client.post(f"/api/recommendations/{rec['id']}/change", json={"team": team}, headers=gov)
+    assert not ai_review.review_sos() and plans()[0]["content"]["team"]["id"] == team
+
+
+def test_a_disagreement_is_shown_and_only_an_official_removes_the_hospital(client, gov, send_sos, plans, service):
+    """From the first run with a real model: it said that no hospital was needed, and the page said that it agreed."""
+    service.advice.update(needs_hospital=False, hospital_id=0, team_id=4, shelter_id=3, priority="LOW")
+    send_sos(severity="LOW", people=1)
+    ai_review.review_sos()
+    rec = plans()[0]
+    assert rec["content"]["hospital"] and [d["about"] for d in rec["content"]["ai"]["disagrees"]] == ["hospital"]
+    assert client.post(f"/api/recommendations/{rec['id']}/change", json={"hospital": 0}, headers=gov).status_code == 200
+    plan = plans()[0]["content"]
+    assert (plan["hospital"], plan["ambulance_from"], plan["shelter"]) == (None, None, None)
+    assert plan["kit_from"] and plan["team"] and plan["gaps"] == [] and plan["chosen_by_official"] == ["no_hospital"]
+    assert not ai_review.review_sos()
+    hospital = client.get(f"/api/recommendations/{plans()[0]['id']}/options", headers=gov).json()["hospital"][0]["id"]
+    client.post(f"/api/recommendations/{plans()[0]['id']}/change", json={"hospital": hospital}, headers=gov)
+    plan = plans()[0]["content"]
+    assert plan["hospital"]["id"] == hospital and plan["ambulance_from"], "it can be added again"
+    assert decide(client, gov, plans()[0]).status_code == 200
+
+
+def test_the_summary_is_written_about_the_real_plan(client, gov, flood, send_sos, plans, service):
+    send_sos()
+    ai_review.review_sos()
+    asked = next(m["content"] for r in service.requests for m in r["messages"]
+                 if m["role"] == "user" and "make this plan" in m["content"])
+    assert "send Boat Team 2" in asked and "reserve a bed at Eastgate Hospital" in asked
+
+
+def test_a_summary_with_an_invented_team_is_dropped():
+    plan = dict(team={"name": "Boat Team 1"}, ambulance_from=None, hospital={"name": "Hilltop Hospital"}, shelter=None, kit_from=None)
+    assert ai_review.names_fit("Send Boat Team 1 to the person. Reserve a bed at Hilltop Hospital.", plan)
+    assert not ai_review.names_fit("Keep patient in safe zone. Team: Medical Team.", plan)
+    assert not ai_review.names_fit("Send Boat Team 2.", plan)

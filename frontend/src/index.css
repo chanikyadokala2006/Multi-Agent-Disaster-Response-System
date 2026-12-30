@@ -268,3 +268,24 @@ button { font-family: inherit; }
 }
 @media (max-width: 900px) { .split, .split.even { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Messages, supplies, plan changes and the report */
+.small { padding: 6px 12px; font-size: 0.85rem; }
+.note button { margin-top: 10px; }
+.fields-wide { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.list .steps li { padding: 0; border: none; margin-top: 4px; }
+.pick-list { list-style: none; max-height: 460px; overflow-y: auto; margin-inline: -20px; }
+.pick-list .queue-item { padding-inline: 20px; font-size: 0.92rem; }
+details.rec summary { cursor: pointer; font-weight: 600; }
+details.rec[open] > * + * { margin-top: 12px; }
+.report { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px 32px; }
+.report li { font-size: 0.92rem; }
+@media (max-width: 900px) { .report { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  body { background: #fff; color: #000; }
+  .navbar, .tabs, .no-print { display: none !important; }
+  .glass-panel { background: none; border: none; }
+  .dim, h2, h3 { color: #000; }
+  .report { display: block; }
+  .report section { break-inside: avoid; margin-bottom: 14px; }
+}

@@ -14,9 +14,9 @@ export function Panel({ title, icon, extra, children }: { title: string; icon?: 
 }
 
 const TONES: Record<string, string> = {
-  CRITICAL: 'critical', REJECTED: 'critical', DISPUTED: 'critical', FALSE: 'critical', FLOODED: 'critical', PLACE_FLOODED: 'critical',
+  CRITICAL: 'critical', REJECTED: 'critical', DISPUTED: 'critical', FALSE: 'critical', IN_DANGER_ZONE: 'critical',
   ADVICE: 'plain', HIGH: 'high', UNDER_REVIEW: 'high', UNVERIFIED: 'high', DEPLOYED: 'high', RUNNING_SHORT: 'high',
-  DISPATCHED: 'active', RESOLVED: 'active', CORROBORATED: 'active', VERIFIED: 'active', AVAILABLE: 'active',
+  NEW: 'high', DISPATCHED: 'active', REQUEST_MADE: 'active', RESOLVED: 'active', CORROBORATED: 'active', VERIFIED: 'active', AVAILABLE: 'active',
 };
 
 export const Badge = ({ value }: { value: string }) => <span className={`badge badge-${TONES[value] ?? 'plain'}`}>{words(value)}</span>;

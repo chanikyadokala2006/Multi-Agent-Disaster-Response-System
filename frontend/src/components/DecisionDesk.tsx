@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
-import { duration, freePlaces, recKey, recLevel, recTitle, words } from '../logic';
+import { disasterSize, duration, freePlaces, recKey, recLevel, recTitle, words } from '../logic';
 import type { AiStatus, Overview, Recommendation, Situation, Sos } from '../types';
 import DecisionDetail from './DecisionDetail';
 import SituationMap from './SituationMap';
@@ -109,7 +109,7 @@ function Briefing({ situation }: { situation?: Situation }) {
         <h2>Briefing</h2>
         <ErrorNote text={error} />
         {situation?.disasters.map((d) => (
-          <p key={d.id} className="dim">{words(d.type)}, {words(d.severity).toLowerCase()} severity, water {d.water_level_m} m, {d.radius_km} km around the centre{d.simulated && ', test data'}</p>
+          <p key={d.id} className="dim">{words(d.type)}, {words(d.severity).toLowerCase()} severity, {disasterSize(d)}{d.simulated && ', test data'}</p>
         ))}
         {data?.brief.length === 0 && <p className="calm">{situation?.disasters.length ? 'No requests are waiting.' : 'No active disaster and no requests waiting.'}</p>}
         <ul>{data?.brief.map((line) => <li key={line.text} className={line.level}>{line.text}</li>)}</ul>

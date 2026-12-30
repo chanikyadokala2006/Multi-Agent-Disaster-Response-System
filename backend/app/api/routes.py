@@ -2,8 +2,8 @@ import json
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Path, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,14 +13,15 @@ from app.api import limits
 from app.config import settings
 from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
-                               SOSRequest, Shelter, SimulationEvent, SimulationRun, User)
+                               RestockOrder, RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import check_password, close_session, hash_password, open_session, user_for_token
-from app.services import ai_review, external, scenario, spatial, workflow
-from app.services.geo import ROADS, in_area
+from app.services import ai_review, cap, external, messages, report, scenario, spatial, supplies, whatif, workflow
+from app.services.geo import AREA, OUTSIDE, ROADS, closed_links, in_area
 from app.services.realtime import hub
 
 router = APIRouter()
 Severity = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+RowId = Annotated[int, Path(ge=1, le=2**31 - 1)]  # larger numbers do not fit in the database
 Count = Annotated[int, Field(ge=0, le=10000)]
 
 
@@ -60,6 +61,14 @@ Citizen = role("CITIZEN")
 class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def no_null_characters(cls, value):
+        """PostgreSQL cannot store them."""
+        if isinstance(value, list):
+            return [cls.no_null_characters(v) for v in value]
+        return value.replace("\x00", "") if isinstance(value, str) else value
+
 
 class Place(Body):
     lat: float
@@ -68,7 +77,7 @@ class Place(Body):
     @model_validator(mode="after")
     def on_the_map(self):
         if not in_area(self.lat, self.lon):
-            raise ValueError("Location is outside the simulated map area")
+            raise ValueError(OUTSIDE)
         return self
 
 
@@ -76,6 +85,10 @@ def found(row, what: str):
     if row is None:
         raise HTTPException(404, f"{what} not found")
     return row
+
+
+def newest_disaster(db: Session) -> int | None:
+    return db.scalar(select(Disaster.id).where(Disaster.status == "ACTIVE").order_by(Disaster.id.desc()).limit(1))
 
 
 def listing(db: Session, query) -> list[dict]:
@@ -151,6 +164,8 @@ def situation(db: Db, user: AnyUser):
         flooded = spatial.flooded_ids(db, table)
         for place in data[name]:
             place["flooded"] = place["id"] in flooded
+    data["area"] = AREA
+    data["closures"] = listing(db, select(RoadClosure).where(RoadClosure.status == "CLOSED").order_by(RoadClosure.id))
     if user.role in ("GOVERNMENT", "MEDICAL"):
         data["teams"] = listing(db, select(RescueTeam).order_by(RescueTeam.id))
     return data
@@ -201,14 +216,21 @@ def list_sos(db: Db, user: role("CITIZEN", "GOVERNMENT")):
     query = select(SOSRequest).order_by(SOSRequest.id.desc()).limit(200)
     if user.role == "CITIZEN":
         query = query.where(SOSRequest.user_id == user.id)
-    return listing(db, query)
+    rows = listing(db, query)
+    for row in rows:
+        row["official_choices"] = json.loads(row["official_choices"])
+        if user.role == "CITIZEN" and row["status"] == "DISPATCHED":  # the way to go, for the citizen's own map
+            at = workflow.destination(db, db.get(SOSRequest, row["id"]))
+            row["directions"] = [{"to": at[p]["name"], "path": at[f"{p}_route"]["path"]} for p in ("shelter", "hospital")
+                                 if at[p] and at[f"{p}_route"] and at[f"{p}_route"].get("path")]
+    return rows
 
 
 @router.get("/evacuation")
 def evacuation(db: Db, _: Citizen, lat: float, lon: float, people: Annotated[int, Query(ge=1, le=50)] = 1):
     """Nearest suitable shelter and a route. This is guidance, not an official order."""
     if not in_area(lat, lon):
-        raise HTTPException(422, "Location is outside the simulated map area")
+        raise HTTPException(422, OUTSIDE)
     state = workflow.shared_state(db, sos={"lat": lat, "lon": lon, "people": people, "severity": "LOW",
                                            "emergency_type": "EVACUATION"})
     return EvacuationAgent().process(state)
@@ -221,15 +243,21 @@ class Capacity(Body):
     icu_capacity: Count
     ambulances: Count
     medical_kits: Count
+    fuel_l: float | None = Field(None, ge=0, le=100000)  # left out by older clients
+    fuel_per_day: float | None = Field(None, ge=0, le=10000)
+    kits_per_day: float | None = Field(None, ge=0, le=1000)
 
 
 @router.put("/hospitals/{hospital_id}")
-def update_hospital(hospital_id: int, body: Capacity, db: Db, user: Medic):
+def update_hospital(hospital_id: RowId, body: Capacity, db: Db, user: Medic):
     with workflow.LOCK:
         hospital = found(db.get(Hospital, hospital_id, populate_existing=True), "Hospital")
-        for field, value in body.model_dump().items():
+        changes = body.model_dump(exclude_none=True)
+        hospital.fuel_l = supplies.left(hospital.fuel_l, hospital.fuel_per_day, hospital.counted_at)
+        hospital.counted_at = now()
+        for field, value in changes.items():
             setattr(hospital, field, value)
-        workflow.audit(db, "HOSPITAL_UPDATED", {"hospital_id": hospital_id, **body.model_dump()}, user)
+        workflow.audit(db, "HOSPITAL_UPDATED", {"hospital_id": hospital_id, **changes}, user)
         db.commit()
     workflow.analyse(SessionLocal, f"{hospital.name} changed its capacity")
     hub.publish("everything")
@@ -241,16 +269,20 @@ def update_hospital(hospital_id: int, body: Capacity, db: Db, user: Medic):
 class ShelterNumbers(Body):
     capacity: Count
     occupancy: Count
+    water_l: float | None = Field(None, ge=0, le=1000000)
 
 
 @router.put("/shelters/{shelter_id}")
-def update_shelter(shelter_id: int, body: ShelterNumbers, db: Db, user: Official):
+def update_shelter(shelter_id: RowId, body: ShelterNumbers, db: Db, user: Official):
     if body.occupancy > body.capacity:
         raise HTTPException(422, "People inside cannot be more than the capacity")
     with workflow.LOCK:
         shelter = found(db.get(Shelter, shelter_id, populate_existing=True), "Shelter")
+        supplies.settle_shelter(shelter)
         shelter.capacity, shelter.occupancy = body.capacity, body.occupancy
-        workflow.audit(db, "SHELTER_UPDATED", {"shelter_id": shelter_id, **body.model_dump()}, user)
+        if body.water_l is not None:
+            shelter.water_l = body.water_l
+        workflow.audit(db, "SHELTER_UPDATED", {"shelter_id": shelter_id, **body.model_dump(exclude_none=True)}, user)
         db.commit()
     workflow.analyse(SessionLocal, f"{shelter.name} changed its numbers")
     hub.publish("everything")
@@ -283,6 +315,7 @@ class NewDisaster(Place):
     severity: Severity
     radius_km: float = Field(gt=0, le=20)
     water_level_m: float = Field(0, ge=0, le=20)
+    magnitude: float = Field(0, ge=0, le=10)
 
 
 class DisasterUpdate(Body):
@@ -290,6 +323,7 @@ class DisasterUpdate(Body):
     status: Literal["ACTIVE", "CLOSED"] | None = None
     radius_km: float | None = Field(None, gt=0, le=20)
     water_level_m: float | None = Field(None, ge=0, le=20)
+    magnitude: float | None = Field(None, ge=0, le=10)
 
 
 @router.post("/disasters", status_code=201)
@@ -306,7 +340,7 @@ def create_disaster(body: NewDisaster, db: Db, user: Official):
 
 
 @router.patch("/disasters/{disaster_id}")
-def update_disaster(disaster_id: int, body: DisasterUpdate, db: Db, user: Official):
+def update_disaster(disaster_id: RowId, body: DisasterUpdate, db: Db, user: Official):
     changes = body.model_dump(exclude_none=True)
     with workflow.LOCK:
         disaster = found(db.get(Disaster, disaster_id, populate_existing=True), "Disaster")
@@ -320,6 +354,127 @@ def update_disaster(disaster_id: int, body: DisasterUpdate, db: Db, user: Offici
     workflow.analyse(SessionLocal, f"Disaster {disaster_id} was updated")
     hub.publish("everything")
     return workflow.as_dict(disaster)
+
+
+class Growth(Body):
+    radius_km: float | None = Field(None, gt=0, le=20)
+    water_level_m: float | None = Field(None, ge=0, le=20)
+    magnitude: float | None = Field(None, ge=0, le=10)
+
+
+@router.post("/disasters/{disaster_id}/what-if")
+def what_if(disaster_id: RowId, body: Growth, db: Db, _: Official):
+    """Shows what a bigger disaster would do. Nothing is saved."""
+    return whatif.grow(db, disaster_id, body.model_dump(exclude_none=True))
+
+
+class NewClosure(Place):
+    reason: str = Field(min_length=1, max_length=200)
+    radius_km: float = Field(0.1, ge=0.02, le=1)
+
+
+@router.post("/closures", status_code=201)
+def close_road(body: NewClosure, db: Db, user: Official):
+    if not closed_links(((body.lat, body.lon, body.radius_km),)):
+        raise HTTPException(422, "There is no road here. Click closer to a road.")
+    with workflow.LOCK:
+        closure = RoadClosure(created_by=user.id, **body.model_dump())
+        db.add(closure)
+        db.flush()
+        workflow.audit(db, "ROAD_CLOSED", {"closure_id": closure.id, **body.model_dump()}, user)
+        db.commit()
+    workflow.analyse(SessionLocal, f"Road closed: {closure.reason}")
+    hub.publish("everything")
+    return workflow.as_dict(closure)
+
+
+@router.post("/closures/{closure_id}/reopen")
+def reopen_road(closure_id: RowId, db: Db, user: Official):
+    with workflow.LOCK:
+        closure = found(db.get(RoadClosure, closure_id, populate_existing=True), "Road closure")
+        if closure.status != "CLOSED":
+            raise workflow.Conflict("This road is already open")
+        closure.status = "REOPENED"
+        workflow.audit(db, "ROAD_REOPENED", {"closure_id": closure_id}, user)
+        db.commit()
+    workflow.analyse(SessionLocal, f"Road reopened: {closure.reason}")
+    hub.publish("everything")
+    return workflow.as_dict(closure)
+
+
+@router.get("/report")
+def situation_report(db: Db, _: Official):
+    return report.build(db)
+
+
+@router.get("/alerts/{alert_id}/cap")
+def cap_file(alert_id: RowId, db: Db, _: Official):
+    return Response(cap.to_xml(db, alert_id), media_type="application/cap+xml", headers={
+        "Content-Disposition": f'attachment; filename="alert-{alert_id}.cap.xml"'})
+
+
+# ---------- supplies and field orders ----------
+
+@router.get("/supplies")
+def supply_forecast(db: Db, _: role("GOVERNMENT", "MEDICAL")):
+    return {"forecast": supplies.forecast(workflow.shared_state(db)),
+            "orders": listing(db, select(RestockOrder).where(RestockOrder.status == "ORDERED").order_by(RestockOrder.id))}
+
+
+@router.post("/supplies/orders/{order_id}/delivered")
+def delivered(order_id: RowId, db: Db, user: role("GOVERNMENT", "MEDICAL")):
+    return workflow.as_dict(workflow.deliver(db, user, order_id))
+
+
+@router.get("/field-orders")
+def field_orders(db: Db, _: role("GOVERNMENT", "MEDICAL")):
+    return workflow.field_orders(db)
+
+
+# ---------- public messages ----------
+
+class NewMessages(Body):
+    channel: Literal["SMS", "CALL", "SOCIAL_MEDIA"]
+    messages: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(min_length=1, max_length=50)
+
+
+@router.post("/messages", status_code=201)
+def add_messages(body: NewMessages, db: Db, user: Official):
+    rows = [messages.add(db, body.channel, text).id for text in body.messages]
+    workflow.audit(db, "MESSAGES_ADDED", {"message_ids": rows}, user)
+    db.commit()
+    hub.publish("messages", workflow.GOV)
+    return {"ids": rows}
+
+
+@router.get("/messages")
+def list_messages(db: Db, _: Official):
+    return messages.listing(db)
+
+
+@router.post("/messages/{message_id}/request", status_code=201)
+def message_to_request(message_id: RowId, body: NewSOS, db: Db, user: Official, tasks: BackgroundTasks):
+    sos = messages.make_request(db, user, message_id, **body.model_dump())
+    tasks.add_task(workflow.analyse, SessionLocal, f"SOS {sos.id} arrived from a public message")
+    hub.publish("messages", workflow.GOV)
+    return workflow.as_dict(sos)
+
+
+@router.post("/messages/{message_id}/dismiss")
+def dismiss_message(message_id: RowId, db: Db, user: Official, to_news: bool = False):
+    """Not a request for help. It can go to the news agent, which checks its claims."""
+    with workflow.LOCK:
+        message = messages.take(db, message_id)
+        message.status = "SENT_TO_NEWS" if to_news else "DISMISSED"
+        workflow.audit(db, "MESSAGE_" + message.status, {"message_id": message_id}, user)
+        if to_news:
+            news = NewsReport(disaster_id=newest_disaster(db), source=f"Public message #{message_id}", content=message.content)
+            db.add(news)
+            db.flush()
+            workflow.check_news(db, news)
+        db.commit()
+    hub.publish("everything")
+    return {"status": message.status}
 
 
 @router.get("/overview")
@@ -357,9 +512,29 @@ def recommendations(db: Db, _: Official, status: Literal["PENDING", "APPROVED", 
 
 
 @router.get("/recommendations/{rec_id}/agents")
-def agent_findings(rec_id: int, db: Db, _: Official):
+def agent_findings(rec_id: RowId, db: Db, _: Official):
     rows = db.scalars(select(Recommendation).where(Recommendation.parent_id == rec_id).order_by(Recommendation.id))
     return {r.agent_name: json.loads(r.content) for r in rows}
+
+
+@router.get("/recommendations/{rec_id}/options")
+def plan_options(rec_id: RowId, db: Db, _: Official):
+    return workflow.options(db, rec_id)
+
+
+class PlanChange(Body):
+    team: int | None = None
+    hospital: int | None = None  # 0 means no hospital and no ambulance
+    shelter: int | None = None   # 0 means no shelter
+    kit_from: int | None = None
+
+
+@router.post("/recommendations/{rec_id}/change")
+def change_plan(rec_id: RowId, body: PlanChange, db: Db, user: Official):
+    wanted = body.model_dump(exclude_none=True)
+    if not wanted:
+        raise HTTPException(422, "Choose at least one change")
+    return workflow.change_plan(db, user, rec_id, wanted)
 
 
 class Decision(Body):
@@ -369,14 +544,14 @@ class Decision(Body):
 
 
 @router.post("/recommendations/{rec_id}/decision")
-def decide(rec_id: int, body: Decision, db: Db, user: Official):
+def decide(rec_id: RowId, body: Decision, db: Db, user: Official):
     if not body.approve and not body.note:
         raise HTTPException(422, "Please give a reason for the rejection")
     return workflow.decide(db, user, rec_id, body.approve, body.note, body.accept_gaps)
 
 
 @router.post("/sos/{sos_id}/resolve")
-def resolve(sos_id: int, db: Db, user: Official):
+def resolve(sos_id: RowId, db: Db, user: Official):
     return workflow.as_dict(workflow.resolve_sos(db, user, sos_id))
 
 
@@ -387,15 +562,14 @@ class NewReport(Body):
 
 @router.post("/news", status_code=201)
 def add_news(body: NewReport, db: Db, user: Official):
-    disaster_id = db.scalar(select(Disaster.id).where(Disaster.status == "ACTIVE").order_by(Disaster.id.desc()).limit(1))
-    report = NewsReport(disaster_id=disaster_id, **body.model_dump())
-    db.add(report)
+    news = NewsReport(disaster_id=newest_disaster(db), **body.model_dump())
+    db.add(news)
     db.flush()
-    workflow.audit(db, "NEWS_ADDED", {"news_id": report.id}, user)
-    workflow.check_news(db, report)
+    workflow.audit(db, "NEWS_ADDED", {"news_id": news.id}, user)
+    workflow.check_news(db, news)
     db.commit()
     hub.publish("news")
-    return workflow.as_dict(report)
+    return workflow.as_dict(news)
 
 
 class NewsVerdict(Body):
@@ -403,13 +577,13 @@ class NewsVerdict(Body):
 
 
 @router.post("/news/{news_id}/verdict")
-def news_verdict(news_id: int, body: NewsVerdict, db: Db, user: Official):
-    report = found(db.get(NewsReport, news_id), "News report")
-    report.verification_status = body.status
+def news_verdict(news_id: RowId, body: NewsVerdict, db: Db, user: Official):
+    news = found(db.get(NewsReport, news_id), "News report")
+    news.verification_status = body.status
     workflow.audit(db, "NEWS_VERDICT", {"news_id": news_id, "status": body.status}, user)
     db.commit()
     hub.publish("news")
-    return workflow.as_dict(report)
+    return workflow.as_dict(news)
 
 
 @router.get("/audit")
@@ -421,11 +595,12 @@ def audit_trail(db: Db, _: Official, limit: Annotated[int, Query(ge=1, le=1000)]
 
 class StartSimulation(Body):
     seconds_per_step: float = Field(4, ge=0, le=60)
+    scenario: Literal["FLOOD", "EARTHQUAKE", "WILDFIRE"] = "FLOOD"
 
 
 @router.post("/simulations", status_code=201)
 def start_simulation(body: StartSimulation, db: Db, user: Official):
-    return workflow.as_dict(scenario.start(db, user, body.seconds_per_step))
+    return workflow.as_dict(scenario.start(db, user, body.seconds_per_step, body.scenario))
 
 
 @router.get("/simulations/latest")
@@ -434,4 +609,4 @@ def latest_simulation(db: Db, _: Official):
     if not run:
         return None
     events = listing(db, select(SimulationEvent).where(SimulationEvent.run_id == run.id).order_by(SimulationEvent.id))
-    return {**workflow.as_dict(run), "events": events, "total_events": len(scenario.TIMELINE)}
+    return {**workflow.as_dict(run), "events": events, "total_events": len(scenario.SCENARIOS[run.scenario])}

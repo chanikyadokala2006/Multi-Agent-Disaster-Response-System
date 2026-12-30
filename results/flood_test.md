@@ -1,6 +1,6 @@
 # Flood scenario test results
 
-Run 2026-12-29T11:08:03+00:00 UTC, commit bb05a05, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
+Run 2026-12-30T14:44:46+00:00 UTC, commit 508e203, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
 
 The places, people and events are simulated. A script played the official's part.
 
@@ -11,7 +11,7 @@ The places, people and events are simulated. A script played the official's part
 | The simulation finished | Pass | 18 of 18 events |
 | Every SOS got a recommendation | Pass | 11 of 11 |
 | Every SOS got a human decision | Pass | {'DISPATCHED': 3, 'RESOLVED': 7, 'REJECTED': 1} |
-| Every alert has an approved recommendation and a named official | Pass | 14 alerts |
+| Every alert has an approved recommendation and a named official | Pass | 12 alerts |
 | Rejected recommendations produced no alert | Pass | 1 rejected |
 | Every decision and alert is in the audit trail | Pass | 139 entries |
 | Nobody was sent to a flooded hospital or shelter | Pass |  |
@@ -20,15 +20,15 @@ The places, people and events are simulated. A script played the official's part
 | No shelter over capacity, no negative stock | Pass |  |
 | A second decision on the same recommendation was refused | Pass | HTTP 409 |
 | The citizen had no alert before approval and one after | Pass |  |
-| The official's page received live updates | Pass | {'everything': 44, 'sos': 11, 'recommendations': 11} |
-| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3549, 'errors': 0, 'median_ms': 7.3, 'p95_ms': 30.5, 'max_ms': 106.0} |
+| The official's page received live updates | Pass | {'everything': 43, 'sos': 11, 'recommendations': 11} |
+| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3669, 'errors': 0, 'median_ms': 4.1, 'p95_ms': 24.9, 'max_ms': 141.6} |
 
 ## Timing
 
-- Reply to the citizen after sending an SOS: 6.3 ms (one request)
-- SOS saved to first recommendation: median 88.8 ms, longest 274.2 ms
-- Plans replaced because conditions changed: 59
-- Load test: 20 users, 20 s, 3549 read requests, 0 errors, median 7.3 ms, 95th percentile 30.5 ms, longest 106.0 ms
+- Reply to the citizen after sending an SOS: 6.6 ms (one request)
+- SOS saved to first recommendation: median 133.2 ms, longest 240.4 ms
+- Plans replaced because conditions changed: 60
+- Load test: 20 users, 20 s, 3669 read requests, 0 errors, median 4.1 ms, 95th percentile 24.9 ms, longest 141.6 ms
 
 The server and the test ran on the same machine, so network delay is not included. The agents are rule-based, so there is no language model delay either.
 
@@ -36,18 +36,18 @@ The server and the test ran on the same machine, so network delay is not include
 
 | Minute | Event |
 |---|---|
-| 0 | Flood begins: 0.8 m, radius 1.2 km |
+| 0 | Flood begins: 0.8 m of water, radius 1.2 km |
 | 5 | SOS #1: EVACUATION, MEDIUM, 4 people. Water entering the ground floor |
 | 8 | SOS #2: MEDICAL, HIGH, 2 people. Elderly person with breathing trouble |
 | 10 | News from District Control Room: "Water level is 0.8 m near the river bridge." marked CORROBORATED |
 | 15 | SOS #3: TRAPPED, CRITICAL, 3 people. Family on a roof, one person injured |
 | 18 | SOS #4: SUPPLIES, LOW, 6 people. Need drinking water and first aid |
-| 25 | Water rises: 1.9 m, radius 2.0 km |
+| 25 | The danger zone grows: 1.9 m of water, radius 2.0 km |
 | 28 | SOS #5: EVACUATION, HIGH, 9 people. School shelter is taking in water |
 | 30 | News from Local social media: "The dam broke, water is 5 m deep across the city!" marked DISPUTED |
 | 32 | SOS #7: MEDICAL, CRITICAL, 1 people. Heart patient, road is blocked |
 | 35 | Eastgate Hospital reports available beds 1, icu capacity 0, ambulances 1 |
-| 40 | Water rises: 2.6 m, radius 2.8 km |
+| 40 | The danger zone grows: 2.6 m of water, radius 2.8 km |
 | 42 | SOS #8: TRAPPED, CRITICAL, 5 people. Bus stuck in flood water |
 | 45 | SOS #9: EVACUATION, MEDIUM, 12 people. Apartment block without power |
 | 48 | News from City blog: "Riverside Hospital is flooded." marked CORROBORATED |
@@ -59,47 +59,46 @@ The server and the test ran on the same machine, so network delay is not include
 
 | Order | About | Priority | Decision | Sent to |
 |---|---|---|---|---|
-| 1 | SOS 3 | CRITICAL | Approved | Eastgate Hospital, Town Hall |
-| 2 | SOS 2 | HIGH | Approved | Riverside Hospital, Town Hall |
+| 1 | SOS 3 | CRITICAL | Approved | Riverside Hospital, Town Hall |
+| 2 | SOS 3 | CRITICAL | Approved | Eastgate Hospital, Town Hall |
 | 3 | SOS 6 | HIGH | Approved | Town Hall |
-| 4 | SOS 4 | LOW | Rejected |  |
-| 5 | reallocation |  | Approved |  |
-| 6 | SOS 2 |  | Approved | Eastgate Hospital |
-| 7 | disaster assessment |  | Approved |  |
+| 4 | SOS 7 | CRITICAL | Approved | Riverside Hospital |
+| 5 | SOS 4 | LOW | Rejected |  |
+| 6 | reallocation |  | Approved |  |
+| 7 | SOS 7 |  | Approved | Hilltop Hospital |
 | 8 | disaster assessment |  | Approved |  |
-| 9 | SOS 8 | CRITICAL | Approved | Hilltop Hospital, College Campus |
-| 10 | disaster assessment |  | Approved |  |
-| 11 | SOS 7 | CRITICAL | Approved | Hilltop Hospital |
+| 9 | reallocation |  | Approved |  |
+| 10 | SOS 8 | CRITICAL | Approved | Hilltop Hospital, College Campus |
+| 11 | reallocation |  | Approved |  |
 | 12 | SOS 11 | HIGH | Approved | Town Hall |
-| 13 | SOS 5 | HIGH | Approved | Sports Stadium |
-| 14 | reallocation |  | Approved |  |
-| 15 | SOS 10 | HIGH | Approved | Hilltop Hospital, Sports Stadium |
-| 16 | SOS 9 | MEDIUM | Approved | Sports Stadium |
-| 17 | SOS 1 | MEDIUM | Approved | Sports Stadium |
+| 13 | SOS 2 | HIGH | Approved | Eastgate Hospital, Town Hall |
+| 14 | restock |  | Approved |  |
+| 15 | SOS 5 | HIGH | Approved | College Campus |
+| 16 | SOS 10 | HIGH | Approved | Hilltop Hospital, Sports Stadium |
+| 17 | SOS 9 | MEDIUM | Approved | Sports Stadium |
+| 18 | SOS 1 | MEDIUM | Approved | Sports Stadium |
 
 ## Alerts issued
 
-- Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at Town Hall, 6.23 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #2. Boat Team 1 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital. 1 place(s) held at Town Hall, 3.24 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #6. Boat Team 3 has been sent to you. 3 place(s) held at Town Hall, 4.67 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official change to your SOS #2. Do not go to Riverside Hospital, it is now in the flood zone. A bed is reserved at Eastgate Hospital instead.
+- Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at Town Hall, 6.25 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #6. Boat Team 1 has been sent to you. 3 place(s) held at Town Hall, 4.68 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #7. Boat Team 3 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital.
+- Official change to your SOS #7. Do not go to Riverside Hospital, it is now in the danger zone. A bed is reserved at Hilltop Hospital instead.
 - Official flood alert: severity is now HIGH. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.
-- Official flood alert: severity is now CRITICAL. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.
-- Official response to your SOS #8. Boat Team 1 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 3.97 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official flood alert: severity is now HIGH. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.
-- Official response to your SOS #7. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Hilltop Hospital.
-- Official response to your SOS #11. Boat Team 3 has been sent to you. 2 place(s) held at Town Hall, 2.49 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #5. Boat Team 2 has been sent to you. 9 place(s) held at Sports Stadium, 6.09 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #10. Boat Team 2 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 1 place(s) held at Sports Stadium, 7.3 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #9. Boat Team 1 has been sent to you. 12 place(s) held at Sports Stadium, 5.55 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
-- Official response to your SOS #1. Boat Team 1 has been sent to you. 4 place(s) held at Sports Stadium, 6.03 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #8. Boat Team 2 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 3.93 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #11. Boat Team 1 has been sent to you. 2 place(s) held at Town Hall, 2.49 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #2. Boat Team 3 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 1 place(s) held at Town Hall, 3.25 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #5. Boat Team 3 has been sent to you. 9 place(s) held at College Campus, 14.42 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #10. Boat Team 3 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 1 place(s) held at Sports Stadium, 6.63 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #9. Boat Team 2 has been sent to you. 12 place(s) held at Sports Stadium, 5.51 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
+- Official response to your SOS #1. Boat Team 2 has been sent to you. 4 place(s) held at Sports Stadium, 6.0 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.
 
 ## Audit trail of one SOS
 
 | Time (UTC) | User | Action |
 |---|---|---|
-| 11:08:10.033 | 3 | SOS_SUBMITTED |
-| 11:08:10.119 | system | RECOMMENDATION_CREATED |
-| 11:08:10.151 | 1 | RECOMMENDATION_APPROVED |
-| 11:08:10.151 | 1 | ALERT_ISSUED |
-| 11:08:17.581 | 1 | SOS_RESOLVED |
+| 14:44:52.945 | 3 | SOS_SUBMITTED |
+| 14:44:53.077 | system | RECOMMENDATION_CREATED |
+| 14:44:53.103 | 1 | RECOMMENDATION_APPROVED |
+| 14:44:53.103 | 1 | ALERT_ISSUED |
+| 14:45:00.700 | 1 | SOS_RESOLVED |

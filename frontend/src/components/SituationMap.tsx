@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { request } from '../api';
-import { freePlaces } from '../logic';
+import { freePlaces, inArea, OUTSIDE } from '../logic';
 import type { Point, RoadMap, Situation, Sos } from '../types';
 
 interface Props {
@@ -13,7 +13,8 @@ interface Props {
   onPick?: (p: Point) => void;
 }
 
-const COLORS = { hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#c2410c', me: '#7e22ce' };
+const ZONES: Record<string, string> = { FLOOD: '#0ea5e9', CYCLONE: '#14b8a6', EARTHQUAKE: '#a855f7', WILDFIRE: '#f97316' };
+const COLORS = { closure: '#b45309', hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#c2410c', me: '#7e22ce' };
 
 /** A lettered marker, so types can be told apart without colour. Text is set as text, never as HTML. */
 function marker(at: Point, letter: string, color: string, title: string, big = false) {
@@ -30,8 +31,9 @@ export default function SituationMap({ situation, requests = [], routes = [], se
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>();
   const layer = useRef<L.LayerGroup>();
-  const pick = useRef(onPick);
-  pick.current = onPick;
+  const pick = useRef<(p: Point) => void>();
+  const [outside, setOutside] = useState(false);
+  pick.current = (p) => { const ok = inArea(p, situation?.area); setOutside(!ok); if (ok) onPick?.(p); };
   const [roads, setRoads] = useState<RoadMap>();
 
   useEffect(() => { request<RoadMap>('/roads').then(setRoads, () => {}); }, []); // roads do not change while the app runs
@@ -47,6 +49,14 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     return () => { m.remove(); };
   }, []);
 
+  const edge = situation?.area.join();
+  useEffect(() => {
+    if (!edge || !map.current) return;
+    const [south, west, north, east] = edge.split(',').map(Number);
+    const line = L.rectangle([[south, west], [north, east]], { color: '#fbbf24', weight: 2, dashArray: '8 8', fill: false, interactive: false }).addTo(map.current);
+    return () => { line.remove(); };
+  }, [edge]);
+
   useEffect(() => {
     if (!roads || !map.current) return;
     const lines = L.polyline(roads.lines, { color: '#7f8ea3', weight: 1, opacity: 0.45, interactive: false, renderer: L.canvas() }).addTo(map.current);
@@ -57,19 +67,28 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     const g = layer.current!;
     g.clearLayers();
     situation?.disasters.forEach((d) => L.circle([d.lat, d.lon], {
-      radius: d.radius_km * 1000, color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 0.22, interactive: false }).addTo(g));
+      radius: d.radius_km * 1000, color: ZONES[d.type], fillColor: ZONES[d.type], fillOpacity: 0.22, interactive: false }).addTo(g));
     routes.forEach((r) => {
       L.polyline(r.path, { color: '#0b0f16', weight: 9, opacity: 0.8 }).addTo(g);
       L.polyline(r.path, { color: '#fbbf24', weight: 4 }).bindTooltip(r.label).addTo(g);
     });
     situation?.hospitals.forEach((h) => marker([h.lat, h.lon], 'H', COLORS.hospital,
-      `${h.name}${h.flooded ? ' (flooded)' : ''}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
+      `${h.name}${h.flooded ? ' (in the danger zone)' : ''}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
     situation?.shelters.forEach((s) => marker([s.lat, s.lon], 'S', COLORS.shelter,
-      `${s.name}${s.flooded ? ' (flooded)' : ''}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
+      `${s.name}${s.flooded ? ' (in the danger zone)' : ''}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
     situation?.teams?.forEach((t) => marker([t.lat, t.lon], 'T', COLORS.team, `${t.name}: ${t.status.toLowerCase()}`).addTo(g));
     requests.forEach((r) => marker([r.lat, r.lon], '!', COLORS.sos, `SOS #${r.id}: ${r.emergency_type}, ${r.severity}`, r.id === selected).addTo(g));
-    if (picked) marker(picked, 'X', COLORS.me, 'Your chosen location').addTo(g);
+    situation?.closures?.forEach((c) => marker([c.lat, c.lon], '-', COLORS.closure, `Road closed: ${c.reason}`).addTo(g));
+    if (picked) marker(picked, 'X', COLORS.me, 'The place you chose').addTo(g);
   }, [situation, requests, routes, selected, picked]);
+
+  const chosen = requests.find((r) => r.id === selected);
+  const [lat, lon] = [chosen?.lat, chosen?.lon];
+  useEffect(() => { // bring the chosen request into view if it lies outside
+    const m = map.current;
+    if (!m || lat === undefined || lon === undefined || m.getBounds().pad(-0.05).contains([lat, lon])) return;
+    m.fitBounds(m.getBounds().extend([lat, lon]).pad(0.03));
+  }, [lat, lon]);
 
   return (
     <div>
@@ -78,8 +97,10 @@ export default function SituationMap({ situation, requests = [], routes = [], se
         <b style={{ background: COLORS.hospital }}>H</b> Hospital <b style={{ background: COLORS.shelter }}>S</b> Shelter{' '}
         {situation?.teams && <><b style={{ background: COLORS.team }}>T</b> Rescue team </>}
         {requests.length > 0 && <><b style={{ background: COLORS.sos }}>!</b> SOS </>}
-        <span>Blue circle: flood zone. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
+        {!!situation?.closures?.length && <><b style={{ background: COLORS.closure }}>-</b> Closed road </>}
+        <span>Coloured circle: danger zone. Dashed line: edge of the covered area. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
       </p>
+      {outside && onPick && <p className="note note-warn" role="alert">{OUTSIDE}</p>}
     </div>
   );
 }

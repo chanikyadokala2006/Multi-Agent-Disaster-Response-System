@@ -107,7 +107,7 @@ def test_a_redirect_with_no_space_warns_now_and_offers_a_place_later(client, gov
         client.put(f"/api/shelters/{i}", json={"capacity": 10, "occupancy": 10}, headers=gov)
     rise(client, gov, flood)
     [rec] = plans("REDIRECT")
-    assert rec["content"]["gaps"] == ["No dry shelter has space"]
+    assert rec["content"]["gaps"] == ["No safe shelter has space"]
     assert decide(client, gov, rec).status_code == 409
     assert decide(client, gov, rec, accept_gaps=True).status_code == 200
     assert "Stay with the rescue team" in client.get("/api/alerts", headers=citizen).json()[0]["message"]
@@ -216,8 +216,13 @@ def test_a_database_from_the_first_version_is_upgraded(client, db, gov):
         pytest.skip("The first version was delivered with SQLite")
     client.post("/api/news", json={"source": "old", "content": "kept"}, headers=gov)
     with engine.begin() as connection:  # turn the file back into what version 1 created
-        for statement in ("DROP TABLE ai_reviews", "DROP TABLE weather_readings", "DROP TABLE alembic_version", "DROP INDEX ix_news_reports_url",
-                          "ALTER TABLE news_reports DROP COLUMN url", "ALTER TABLE sos_requests DROP COLUMN anonymised"):
+        for statement in ("DROP TABLE ai_reviews", "DROP TABLE restock_orders", "DROP TABLE public_messages", "DROP TABLE road_closures",
+                          "DROP TABLE weather_readings", "DROP TABLE alembic_version", "DROP INDEX ix_news_reports_url",
+                          "ALTER TABLE news_reports DROP COLUMN url", "ALTER TABLE sos_requests DROP COLUMN anonymised",
+                          *(f"ALTER TABLE {table} DROP COLUMN {name}" for table, name in (
+                              ("disasters", "magnitude"), ("sos_requests", "official_choices"), ("hospitals", "kits_per_day"),
+                              ("hospitals", "fuel_l"), ("hospitals", "fuel_per_day"), ("hospitals", "counted_at"),
+                              ("shelters", "water_l"), ("shelters", "counted_at"), ("simulation_runs", "scenario")))):
             connection.execute(text(statement))
     with TestClient(app):
         assert db.scalar(select(NewsReport.content)) == "kept"
@@ -255,6 +260,6 @@ def test_road_file_format(tmp_path, monkeypatch):
 def test_scenario_places_stand_next_to_real_roads():
     data = json.loads((Path(__file__).resolve().parents[1] / "data" / "roads.json").read_text(encoding="utf-8"))
     places = [row[1:3] for row in scenario.HOSPITALS + scenario.SHELTERS + scenario.TEAMS]
-    places += [(d["lat"], d["lon"]) for _, action, d in scenario.TIMELINE if action == "sos"]
+    places += [(d["lat"], d["lon"]) for timeline in scenario.SCENARIOS.values() for _, action, d in timeline if action in ("sos", "road")]
     for place in places:
         assert min(km(place, tuple(p)) for p in data["points"]) < 0.2, place

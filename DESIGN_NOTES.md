@@ -8,19 +8,34 @@
 | FR-02 Dashboards by role | Built | The government screen opens on a briefing and one ranked list of decisions. |
 | FR-03 Disaster records | Built | Create, update, close. |
 | FR-04 SOS requests | Built | |
-| FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals and rescue teams. |
-| FR-06 Hospital capacity | Built | Beds, ICU, ambulances and medical kits. |
+| FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals, rescue teams and closed roads. |
+| FR-06 Hospital capacity | Built | Beds, ICU, ambulances, medical kits and fuel. |
 | FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
-| FR-08 Severity assessment | Built | Fixed scoring rules. Uses the rain forecast for real disaster records. |
-| FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. One-way streets are ignored. |
+| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Uses the rain forecast for real floods and cyclones. |
+| FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. Avoids closed roads. One-way streets are ignored. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
-| FR-12 News checking | Partly | Pattern rules check water level, flooded and full claims. With a key, an AI agent also reads the report. It cannot overturn a conflict that the rules found. Reads public feeds. |
+| FR-12 News checking | Partly | Pattern rules check water level, magnitude, flooded, collapsed, on fire and full claims. With a key, an AI agent also reads the report. It cannot overturn a conflict that the rules found. Reads public feeds. |
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
-| FR-15 Approval | Built | |
-| FR-16 Simulation | Built | One flood scenario with a saved timeline. It is a testing tool on its own tab, not the main feature. |
+| FR-15 Approval | Built | The official can approve, change or reject. |
+| FR-16 Simulation | Built | Flood, earthquake and wildfire scenarios with saved timelines. It is a testing tool on its own tab, not the main feature. |
 | FR-17 Audit trail | Built | |
+
+## Objectives from the project introduction and the review slides
+
+| Asked for | Status | How it works here |
+|---|---|---|
+| Situation reports for decision-makers | Built | **Report** page, from live records and fixed sentences. Print it or save it as text. |
+| Predict the effect before the peak | Partly | **What if it grows?** works out which hospitals, shelters, roads and plans a bigger disaster would hit. The official chooses the size; it does not forecast the disaster itself. |
+| Roadblocks and rerouting | Built | An official closes a road. All plans avoid it, and people already on their way get a new route after approval. |
+| Turn messages into categorised requests | Built | A triage agent drafts, an official confirms. The rules read English; with an AI key other languages work too. Messages are pasted in, because no SMS or social media service is connected. |
+| Forecast when supplies run out | Built | Water, fuel and medical kits. The resource agent recommends an order below 24 hours. |
+| Officials can review, modify or authorise | Built | **Change this plan** offers only free, safe options. The changed plan still needs approval. |
+| Flood, fire and earthquake scenarios | Built | |
+| Alerts for citizens and field teams | Built | Citizens get alerts. Teams, hospitals and shelters see their orders on the Medical dashboard. |
+| Common Alerting Protocol | Built as a file | CAP 1.2 download for public alerts, always marked Test or Exercise. Nothing is sent. Not checked with an outside validator. |
+| Evaluation measures | Partly | The report shows planning time, decision time, approvals, changes and known gaps. |
 
 ## Where the design conflicted or was silent
 
@@ -35,7 +50,11 @@
 9. **Places that flood after approval.** The agents recommend a new hospital or shelter, and the official approves the change. The new route starts from the original SOS location, because the app does not track people on the move.
 10. **Old data.** After 30 days, finished requests lose their note and exact location. The period is a guess; NFR-12 asks for a policy but gives no number. Requests still marked dispatched are kept.
 11. **Wrong passwords.** Five wrong tries block that account from that address for five minutes.
-12. **Flood shape.** A flood is a circle. Flooded roads need a boat and cost six times their length.
+12. **Danger zones.** Every disaster is a circle. Places inside it are not used, and roads inside it cost six times their length. Only water needs a boat. On dry land a boat team goes only if it is at least 5 km nearer than a road team.
+13. **Water use.** Each person in a shelter uses 15 litres a day, the usual humanitarian minimum. Fuel and kit use are entered by the hospital. All starting stocks are invented.
+14. **Requests made from messages** belong to a "Public messages" account that nobody can log in to. The official answer is shown on the Messages page to send back by hand.
+15. **Tests and real requests.** A test scenario refuses to start while a real request is open, because it would close it.
+16. **Covered area.** Requests are accepted inside a box of about 27 by 34 km around Visakhapatnam, shown as a dashed line. Hospitals, shelters and roads outside it are unknown to the app, so a plan there would be wrong.
 
 ## Differences from Chapter 3
 
@@ -48,23 +67,24 @@
 1. **Coordinator.** Reads the request and chooses which specialists to ask, with a question for each. After their answers it can ask one more round, then it writes the advice.
 2. **Specialists.** Rescue, medical, evacuation and supplies work in parallel in LangGraph. Each one chooses its tools and gives a choice with a reason. The tools can only read.
 3. **Safety rules.** A choice is used only if it is on the rules' list of safe options. Refused choices are shown to the official.
-4. **Official.** If the AI team changes a plan, the old one can no longer be approved.
-5. **Untrusted text.** Messages from the public are marked as information, not instructions. Even if a message fooled an agent, the agent could only pick from safe options or raise a priority.
-6. **Limits.** Each request gets at most three reviews, so changing conditions cannot use up the free plan.
+4. **Disagreement.** The AI may suggest less help, for example no hospital, but it cannot take help away. The page shows the difference, and the official can leave out the hospital or shelter with one button. The team then gets a medical kit to treat the person on the spot.
+5. **Official.** If the AI team changes a plan, the old one can no longer be approved.
+6. **Untrusted text.** Messages from the public are marked as information, not instructions. Even if a message fooled an agent, the agent could only pick from safe options or raise a priority.
+7. **Limits.** Each request gets at most three reviews, so changing conditions cannot use up the free plan.
 
 ## How the screen helps the official decide
 
-- The coordinator writes a briefing of at most five lines, from fixed rules: what is waiting, who is critical, and what is running out.
+- The coordinator writes a briefing of at most six lines, from fixed rules: what is waiting, who is critical, and what is running out.
 - Every decision shows what approval will do, what is not covered, and one line from each agent.
 - If the agents replace a plan while it is open, the screen says so, clears the gap tick and pauses **Approve** for 1.5 seconds. The server also refuses an approval of an old plan.
 - The screen shows the median time from a request to its decision. Times measured with the test flood are not evidence of real response times.
 
 ## Not built yet
 
-- An AI agent for the severity of a disaster. That one still uses fixed scores.
+- An AI agent for the severity of a disaster and for supply forecasts. Those still use fixed rules.
 - A measurement of how good the AI agents' advice is. The automatic tests use a scripted model, so they check the program, not the quality of a real model.
-- Text messages or phone notifications. Alerts appear inside the app.
-- Closed roads other than flooded ones.
+- Receiving or sending text messages, or phone notifications. Messages are pasted in and alerts appear inside the app.
+- Water sensors or other live measurements. An official types the water level.
 - The app must run as a single server process.
 
 ## What changed from the first version
