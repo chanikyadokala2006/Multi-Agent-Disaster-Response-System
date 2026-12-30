@@ -16,7 +16,7 @@ from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, 
                                RestockOrder, RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import check_password, close_session, hash_password, open_session, user_for_token
 from app.services import ai_review, cap, external, messages, report, scenario, spatial, supplies, whatif, workflow
-from app.services.geo import ROADS, closed_links, in_area
+from app.services.geo import AREA, OUTSIDE, ROADS, closed_links, in_area
 from app.services.realtime import hub
 
 router = APIRouter()
@@ -77,7 +77,7 @@ class Place(Body):
     @model_validator(mode="after")
     def on_the_map(self):
         if not in_area(self.lat, self.lon):
-            raise ValueError("Location is outside the simulated map area")
+            raise ValueError(OUTSIDE)
         return self
 
 
@@ -164,6 +164,7 @@ def situation(db: Db, user: AnyUser):
         flooded = spatial.flooded_ids(db, table)
         for place in data[name]:
             place["flooded"] = place["id"] in flooded
+    data["area"] = AREA
     data["closures"] = listing(db, select(RoadClosure).where(RoadClosure.status == "CLOSED").order_by(RoadClosure.id))
     if user.role in ("GOVERNMENT", "MEDICAL"):
         data["teams"] = listing(db, select(RescueTeam).order_by(RescueTeam.id))
@@ -229,7 +230,7 @@ def list_sos(db: Db, user: role("CITIZEN", "GOVERNMENT")):
 def evacuation(db: Db, _: Citizen, lat: float, lon: float, people: Annotated[int, Query(ge=1, le=50)] = 1):
     """Nearest suitable shelter and a route. This is guidance, not an official order."""
     if not in_area(lat, lon):
-        raise HTTPException(422, "Location is outside the simulated map area")
+        raise HTTPException(422, OUTSIDE)
     state = workflow.shared_state(db, sos={"lat": lat, "lon": lon, "people": people, "severity": "LOW",
                                            "emergency_type": "EVACUATION"})
     return EvacuationAgent().process(state)

@@ -54,6 +54,7 @@
 13. **Water use.** Each person in a shelter uses 15 litres a day, the usual humanitarian minimum. Fuel and kit use are entered by the hospital. All starting stocks are invented.
 14. **Requests made from messages** belong to a "Public messages" account that nobody can log in to. The official answer is shown on the Messages page to send back by hand.
 15. **Tests and real requests.** A test scenario refuses to start while a real request is open, because it would close it.
+16. **Covered area.** Requests are accepted inside a box of about 27 by 34 km around Visakhapatnam, shown as a dashed line. Hospitals, shelters and roads outside it are unknown to the app, so a plan there would be wrong.
 
 ## Differences from Chapter 3
 

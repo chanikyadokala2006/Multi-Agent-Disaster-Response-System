@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { request } from '../api';
-import { freePlaces } from '../logic';
+import { freePlaces, inArea, OUTSIDE } from '../logic';
 import type { Point, RoadMap, Situation, Sos } from '../types';
 
 interface Props {
@@ -31,8 +31,9 @@ export default function SituationMap({ situation, requests = [], routes = [], se
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>();
   const layer = useRef<L.LayerGroup>();
-  const pick = useRef(onPick);
-  pick.current = onPick;
+  const pick = useRef<(p: Point) => void>();
+  const [outside, setOutside] = useState(false);
+  pick.current = (p) => { const ok = inArea(p, situation?.area); setOutside(!ok); if (ok) onPick?.(p); };
   const [roads, setRoads] = useState<RoadMap>();
 
   useEffect(() => { request<RoadMap>('/roads').then(setRoads, () => {}); }, []); // roads do not change while the app runs
@@ -47,6 +48,14 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     map.current = m;
     return () => { m.remove(); };
   }, []);
+
+  const edge = situation?.area.join();
+  useEffect(() => {
+    if (!edge || !map.current) return;
+    const [south, west, north, east] = edge.split(',').map(Number);
+    const line = L.rectangle([[south, west], [north, east]], { color: '#fbbf24', weight: 2, dashArray: '8 8', fill: false, interactive: false }).addTo(map.current);
+    return () => { line.remove(); };
+  }, [edge]);
 
   useEffect(() => {
     if (!roads || !map.current) return;
@@ -81,8 +90,9 @@ export default function SituationMap({ situation, requests = [], routes = [], se
         {situation?.teams && <><b style={{ background: COLORS.team }}>T</b> Rescue team </>}
         {requests.length > 0 && <><b style={{ background: COLORS.sos }}>!</b> SOS </>}
         {!!situation?.closures?.length && <><b style={{ background: COLORS.closure }}>-</b> Closed road </>}
-        <span>Coloured circle: danger zone. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
+        <span>Coloured circle: danger zone. Dashed line: edge of the covered area. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
       </p>
+      {outside && onPick && <p className="note note-warn" role="alert">{OUTSIDE}</p>}
     </div>
   );
 }

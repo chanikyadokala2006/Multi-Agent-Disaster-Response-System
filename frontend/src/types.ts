@@ -14,7 +14,7 @@ export interface Hospital {
 }
 export interface Shelter { id: number; name: string; lat: number; lon: number; capacity: number; occupancy: number; flooded: boolean }
 export interface Team { id: number; name: string; lat: number; lon: number; has_boat: boolean; status: string }
-export interface Situation { disasters: Disaster[]; hospitals: Hospital[]; shelters: Shelter[]; teams?: Team[]; closures: Closure[] }
+export interface Situation { disasters: Disaster[]; hospitals: Hospital[]; shelters: Shelter[]; teams?: Team[]; closures: Closure[]; area: [number, number, number, number] } // area: south, west, north, east
 export interface Closure { id: number; lat: number; lon: number; radius_km: number; reason: string; created_at: string }
 export interface Sos {
   id: number; lat: number; lon: number; emergency_type: string; severity: Severity; status: string;

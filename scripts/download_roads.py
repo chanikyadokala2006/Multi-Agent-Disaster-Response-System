@@ -17,13 +17,33 @@ sys.path.insert(0, str(ROOT / "backend"))
 import httpx
 
 from app.config import settings
-from app.services.geo import EAST, NORTH, SOUTH, STEP, WEST
+from app.services.geo import AREA, _off_line, km
 
 SERVER = "https://overpass.private.coffee/api/interpreter"
+LONGEST_KM, OFF_LINE_KM = 0.25, 0.008
 TRIES, WAIT_SECONDS = 4, 12  # the server asks for at least 10 seconds between requests
 KINDS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|road"
 QUERY = (f'[out:json][timeout:60];way[highway~"^({KINDS})(_link)?$"]'
-         f"({SOUTH - STEP},{WEST - STEP},{NORTH + STEP},{EAST + STEP});out body;>;out skel qt;")
+         f"({AREA[0]},{AREA[1]},{AREA[2]},{AREA[3]});out body;>;out skel qt;")
+
+
+def straighten(near: dict[int, set[int]], places: dict, group: set[int]) -> None:
+    """Leave out points in the middle of a nearly straight road. Fewer points make routing faster."""
+    left_out: dict[frozenset, list] = {}  # for each joined link, the points that it stands for
+    for node in sorted(group):
+        if len(near[node]) != 2:
+            continue
+        a, b = near[node]
+        between = left_out.get(frozenset((a, node)), []) + left_out.get(frozenset((node, b)), []) + [node]
+        if b in near[a] or km(places[a], places[b]) > LONGEST_KM \
+                or any(_off_line(places[n], places[a], places[b]) > OFF_LINE_KM for n in between):
+            continue
+        near[a].remove(node)
+        near[b].remove(node)
+        near[node].clear()
+        near[a].add(b)
+        near[b].add(a)
+        left_out[frozenset((a, b))] = between
 
 
 def build(elements: list[dict]) -> dict:
@@ -48,9 +68,11 @@ def build(elements: list[dict]) -> dict:
         groups.append(group)
     if not groups:
         raise SystemExit("The answer contained no roads. Nothing was changed.")
-    kept = sorted(max(groups, key=len))
+    largest = max(groups, key=len)
+    straighten(near, places, largest)
+    kept = sorted(n for n in largest if near[n])
     number = {node: i for i, node in enumerate(kept)}
-    return {"licence": "(c) OpenStreetMap contributors, ODbL", "points": [places[n] for n in kept],
+    return {"licence": "(c) OpenStreetMap contributors, ODbL", "points": [[round(v, 5) for v in places[n]] for n in kept],
             "links": sorted([number[a], number[b]] for a in kept for b in near[a] if a < b)}
 
 

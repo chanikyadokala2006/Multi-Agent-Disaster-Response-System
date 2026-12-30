@@ -4,7 +4,7 @@ import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import SituationMap from '../components/SituationMap';
 import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
-import { freePlaces, people as countPeople, words } from '../logic';
+import { freePlaces, inArea, OUTSIDE, people as countPeople, words } from '../logic';
 import type { Point, Route, Severity, Situation, Sos } from '../types';
 
 const TYPES = ['MEDICAL', 'TRAPPED', 'EVACUATION', 'SUPPLIES'] as const;
@@ -31,7 +31,12 @@ export default function Citizen() {
   const locate = () => run(() => new Promise<void>((done, fail) => {
     if (!navigator.geolocation) { fail(new Error('This browser cannot share its location. Click the map instead.')); return; }
     navigator.geolocation.getCurrentPosition(
-      (p) => { choose([p.coords.latitude, p.coords.longitude]); done(); },
+      (p) => {
+        const here: Point = [p.coords.latitude, p.coords.longitude];
+        if (!inArea(here, situation.data?.area)) { fail(new Error(OUTSIDE.replace('This place', 'Your location'))); return; }
+        choose(here);
+        done();
+      },
       () => fail(new Error('Could not get your location. Click the map instead.')), { timeout: 10000 });
   }));
   const send = (e: FormEvent) => {

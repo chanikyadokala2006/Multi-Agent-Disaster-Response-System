@@ -100,3 +100,13 @@ def test_odd_input_is_refused_not_a_crash(client, gov, citizen):
         assert client.post("/api/sos", content=body, headers=headers).status_code == 422
     assert client.post("/api/sos/999999999999999999999/resolve", headers=gov).status_code == 422
     assert client.post("/api/news", json={"source": "a", "content": "b\x00c"}, headers=gov).json()["content"] == "bc"
+
+
+def test_an_sos_is_accepted_everywhere_the_map_covers(client, gov, citizen, send_sos, plans):
+    """17.7730, 83.2182 was refused in version 3 although the map showed it."""
+    assert send_sos(lat=17.7730, lon=83.2182).status_code == 201
+    assert plans()[0]["content"]["team"]
+    south, west, north, east = client.get("/api/situation", headers=citizen).json()["area"]
+    assert send_sos(lat=south, lon=west).status_code == send_sos(lat=north, lon=east).status_code == 201
+    refused = send_sos(lat=28.6139, lon=77.2090)
+    assert refused.status_code == 422 and "outside the area" in refused.text and "simulat" not in refused.text

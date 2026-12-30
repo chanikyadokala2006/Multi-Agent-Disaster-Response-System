@@ -1,4 +1,4 @@
-import type { AiStatus, Hospital, Plan, Recommendation, Redirect, Role, Shelter, Sos } from './types';
+import type { AiStatus, Hospital, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -16,6 +16,10 @@ export const time = (iso: string) => {
   const clock = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   return at.toDateString() === new Date().toDateString() ? clock : `${at.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${clock}`;
 };
+
+export const OUTSIDE = 'This place is outside the area that this prototype covers, which is part of Visakhapatnam. Choose a place inside the dashed line on the map.';
+export const inArea = ([lat, lon]: Point, area?: Situation['area']) =>
+  !area || (lat >= area[0] && lat <= area[2] && lon >= area[1] && lon <= area[3]);
 
 /** The size of a disaster in the measure that fits its type. */
 export function disasterSize(d: { type: string; water_level_m: number; magnitude: number; radius_km: number }): string {

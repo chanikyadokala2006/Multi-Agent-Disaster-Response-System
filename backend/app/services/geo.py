@@ -18,6 +18,8 @@ from app.config import settings
 
 SOUTH, WEST, STEP, SIZE = 17.70, 83.24, 0.01, 9
 NORTH, EAST = SOUTH + STEP * (SIZE - 1), WEST + STEP * (SIZE - 1)
+AREA = (17.62, 83.10, 17.86, 83.42)  # south, west, north, east: the part of Visakhapatnam that the app covers
+OUTSIDE = "This place is outside the area that this prototype covers. Choose a place inside the dashed line on the map."
 FLOOD_COST = 6.0
 CLOSED_COST = 1000.0
 MISSING_LINKS = {((2, 2), (2, 3)), ((4, 5), (5, 5)), ((6, 3), (6, 4)), ((3, 7), (4, 7)), ((1, 5), (1, 6))}
@@ -30,7 +32,7 @@ def km(a: tuple, b: tuple) -> float:
 
 
 def in_area(lat: float, lon: float) -> bool:
-    return SOUTH - STEP <= lat <= NORTH + STEP and WEST - STEP <= lon <= EAST + STEP
+    return AREA[0] <= lat <= AREA[2] and AREA[1] <= lon <= AREA[3]
 
 
 def in_flood(p: tuple, zones: list[dict]) -> bool:
