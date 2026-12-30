@@ -1,18 +1,18 @@
-"""Seed data and the controlled flood scenario. Every place, number and message here is simulated.
+"""Seed data and the controlled test scenarios. Every place, number and message here is simulated.
 
 Places are invented but stand next to real roads, so that routes on the real map make sense.
 """
 import threading
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models.tables import (Disaster, Hospital, NewsReport, Recommendation, RescueTeam, SOSRequest, Shelter,
-                               SimulationEvent, SimulationRun, User, now)
+from app.models.tables import (Disaster, Hospital, NewsReport, PublicMessage, Recommendation, RescueTeam, RestockOrder,
+                               RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import hash_password
-from app.services import workflow
+from app.services import messages, workflow
 from app.services.realtime import hub
 
 HOSPITALS = [  # name, lat, lon, beds, ICU, ambulances, kits
@@ -31,6 +31,9 @@ ACCOUNTS = [("Demo Official", "government@demo.local", "GOVERNMENT"), ("Demo Med
             ("Demo Citizen", "citizen@demo.local", "CITIZEN"), ("Demo Viewer", "news@demo.local", "NEWS")]
 SIM_EMAIL = "simulated-citizens@demo.local"
 
+FUEL = {"Riverside Hospital": 600, "Hilltop Hospital": 300, "Eastgate Hospital": 480}  # litres at the start
+WATER = {"Riverbank School": 1500, "Town Hall": 200, "College Campus": 3000, "Sports Stadium": 2500}
+
 FLOOD = dict(type="FLOOD", severity="MEDIUM", lat=17.735, lon=83.275, radius_km=1.2, water_level_m=0.8)
 
 
@@ -38,8 +41,8 @@ def _sos(lat, lon, kind, severity, people, note):
     return ("sos", dict(lat=lat, lon=lon, emergency_type=kind, severity=severity, people=people, note=note))
 
 
-TIMELINE = [  # (simulated minute, action, data)
-    (0, "flood", FLOOD),
+FLOOD_TIMELINE = [  # (simulated minute, action, data)
+    (0, "start", FLOOD),
     (5, *_sos(17.733, 83.272, "EVACUATION", "MEDIUM", 4, "Water entering the ground floor")),
     (8, *_sos(17.738, 83.279, "MEDICAL", "HIGH", 2, "Elderly person with breathing trouble")),
     (10, "news", dict(source="District Control Room", content="Water level is 0.8 m near the river bridge.")),
@@ -59,12 +62,49 @@ TIMELINE = [  # (simulated minute, action, data)
     (55, *_sos(17.739, 83.292, "TRAPPED", "HIGH", 2, "Two people in a stalled car")),
 ]
 
+EARTHQUAKE_TIMELINE = [
+    (0, "start", dict(type="EARTHQUAKE", severity="MEDIUM", lat=17.722, lon=83.292, radius_km=1.6, water_level_m=0, magnitude=5.8)),
+    (2, "news", dict(source="District Control Room", content="Earthquake of magnitude 5.8 felt across the city.")),
+    (4, *_sos(17.7215, 83.2905, "TRAPPED", "CRITICAL", 4, "Building collapsed, people under the rubble")),
+    (6, "message", dict(channel="SMS", content="Please help, 3 people injured and bleeding near Eastgate Hospital, wall fell down")),
+    (9, "road", dict(lat=17.7300, lon=83.3000, radius_km=0.25, reason="Bridge damaged by the earthquake")),
+    (12, *_sos(17.7260, 83.2850, "MEDICAL", "HIGH", 2, "Broken leg and a head wound")),
+    (15, "hospital", dict(name="Riverside Hospital", available_beds=3, icu_capacity=1, ambulances=1)),
+    (18, "news", dict(source="Anonymous post", content="Magnitude 8.5 quake is coming tonight, leave the city!")),
+    (20, "message", dict(channel="SOCIAL_MEDIA", content="Felt the shaking here too, everyone in my street is fine, nobody injured")),
+    (24, "rise", dict(radius_km=2.3, magnitude=6.3)),
+    (27, *_sos(17.7340, 83.2960, "EVACUATION", "HIGH", 8, "Cracks in the walls, afraid to stay inside")),
+    (30, *_sos(17.7155, 83.3010, "TRAPPED", "CRITICAL", 2, "Two workers stuck in a lift")),
+    (34, "road", dict(lat=17.7450, lon=83.2850, radius_km=0.2, reason="Rubble on the road")),
+    (38, "news", dict(source="City blog", content="Town Hall has collapsed.")),
+    (42, *_sos(17.7120, 83.2800, "MEDICAL", "MEDIUM", 1, "Cut by broken glass")),
+]
+
+FIRE_TIMELINE = [
+    (0, "start", dict(type="WILDFIRE", severity="MEDIUM", lat=17.752, lon=83.256, radius_km=0.6, water_level_m=0)),
+    (3, *_sos(17.7505, 83.2570, "EVACUATION", "HIGH", 6, "Fire is close to our houses")),
+    (6, "message", dict(channel="CALL", content="Old woman cannot breathe because of the smoke, two people near Hilltop Hospital, send an ambulance")),
+    (8, "news", dict(source="District Control Room", content="Fire on the hillside, smoke is moving towards the city.")),
+    (11, "road", dict(lat=17.7500, lon=83.2700, radius_km=0.2, reason="Closed by the police because of smoke")),
+    (15, "rise", dict(radius_km=1.3)),
+    (18, *_sos(17.7470, 83.2520, "MEDICAL", "CRITICAL", 1, "Severe burns")),
+    (22, "news", dict(source="Local social media", content="Hilltop Hospital is on fire!")),
+    (25, "news", dict(source="Anonymous post", content="Sports Stadium is burning.")),
+    (28, *_sos(17.7440, 83.2600, "EVACUATION", "MEDIUM", 14, "School hostel wants to leave")),
+    (33, "rise", dict(radius_km=2.0)),
+    (36, *_sos(17.7400, 83.2480, "TRAPPED", "HIGH", 3, "Car stopped on the hill road, fire below us")),
+    (40, *_sos(17.7350, 83.2600, "SUPPLIES", "LOW", 10, "Need masks and first aid")),
+]
+SCENARIOS = {"FLOOD": FLOOD_TIMELINE, "EARTHQUAKE": EARTHQUAKE_TIMELINE, "WILDFIRE": FIRE_TIMELINE}
+
 
 def seed(db: Session) -> None:
     if not db.scalar(select(User.id).limit(1)):
         for name, email, role in ACCOUNTS:
             db.add(User(name=name, email=email, role=role, password_hash=hash_password(settings.DEMO_PASSWORD)))
         db.add(User(name="Simulated citizens", email=SIM_EMAIL, role="CITIZEN", password_hash="!"))
+    if not db.scalar(select(User.id).where(User.email == messages.SENDER_EMAIL)):
+        db.add(User(name="Public messages", email=messages.SENDER_EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(Hospital.id).limit(1)):
         for row in HOSPITALS:
             db.add(Hospital(**dict(zip(("name", "lat", "lon", "available_beds", "icu_capacity", "ambulances",
@@ -73,7 +113,16 @@ def seed(db: Session) -> None:
             db.add(Shelter(**dict(zip(("name", "lat", "lon", "capacity", "occupancy"), row))))
         for row in TEAMS:
             db.add(RescueTeam(**dict(zip(("name", "lat", "lon", "has_boat"), row))))
+        db.flush()
+        _fill_stocks(db)
     db.commit()
+
+
+def _fill_stocks(db: Session) -> None:
+    for name, litres in FUEL.items():
+        db.execute(update(Hospital).where(Hospital.name == name).values(fuel_l=litres, counted_at=now()))
+    for name, litres in WATER.items():
+        db.execute(update(Shelter).where(Shelter.name == name).values(water_l=litres, counted_at=now()))
 
 
 def _reset(db: Session) -> None:
@@ -84,6 +133,10 @@ def _reset(db: Session) -> None:
     db.execute(update(Recommendation).where(Recommendation.status == "PENDING").values(status="SUPERSEDED"))
     db.execute(update(Disaster).where(Disaster.id.in_(old)).values(status="CLOSED"))
     db.execute(update(RescueTeam).values(status="AVAILABLE"))
+    db.execute(update(RoadClosure).where(RoadClosure.simulated, RoadClosure.status == "CLOSED").values(status="REOPENED"))
+    db.execute(update(PublicMessage).where(PublicMessage.simulated, PublicMessage.status == "NEW").values(status="DISMISSED"))
+    db.execute(update(RestockOrder).where(RestockOrder.status == "ORDERED").values(status="CANCELLED"))
+    _fill_stocks(db)
     for name, _, _, beds, icu, ambulances, kits in HOSPITALS:
         db.execute(update(Hospital).where(Hospital.name == name).values(
             available_beds=beds, icu_capacity=icu, ambulances=ambulances, medical_kits=kits))
@@ -91,29 +144,40 @@ def _reset(db: Session) -> None:
         db.execute(update(Shelter).where(Shelter.name == name).values(capacity=capacity, occupancy=occupancy))
 
 
-def start(db: Session, official: User, seconds_per_step: float) -> SimulationRun:
+def _real_requests(db: Session) -> list[int]:
+    """Open requests that do not belong to a test, so a test must not close them."""
+    tests = select(Disaster.id).where(Disaster.simulated)
+    return list(db.scalars(select(SOSRequest.id).join(User, User.id == SOSRequest.user_id).where(
+        SOSRequest.status.in_((*workflow.OPEN_SOS, "DISPATCHED")), User.email != SIM_EMAIL,
+        or_(SOSRequest.disaster_id.is_(None), SOSRequest.disaster_id.not_in(tests))).order_by(SOSRequest.id)))
+
+
+def start(db: Session, official: User, seconds_per_step: float, kind: str = "FLOOD") -> SimulationRun:
     with workflow.LOCK:
         if db.scalar(select(SimulationRun.id).where(SimulationRun.status == "RUNNING")):
             raise workflow.Conflict("A simulation is already running")
         if db.scalar(select(Disaster.id).where(Disaster.status == "ACTIVE", Disaster.simulated.is_(False))):
             raise workflow.Conflict("Close the active disaster first. A simulation resets hospital and shelter numbers.")
+        if real := _real_requests(db):
+            raise workflow.Conflict(f"Finish SOS {', '.join(f'#{i}' for i in real[:5])} first. A simulation would close "
+                                    f"{'it' if len(real) == 1 else 'them'}.")
         _reset(db)
-        run = SimulationRun(started_by=official.id)
+        run = SimulationRun(started_by=official.id, scenario=kind)
         db.add(run)
         db.flush()
         workflow.audit(db, "SIMULATION_STARTED", {"run_id": run.id}, official)
         db.commit()
-    threading.Thread(target=_play, args=(run.id, official.id, seconds_per_step), daemon=True).start()
+    threading.Thread(target=_play, args=(run.id, official.id, seconds_per_step, SCENARIOS[kind]), daemon=True).start()
     return run
 
 
 _stop = threading.Event()
 
 
-def _play(run_id: int, official_id: int, delay: float) -> None:
+def _play(run_id: int, official_id: int, delay: float, timeline: list) -> None:
     status = "FINISHED"
     try:
-        for index, (minute, action, data) in enumerate(TIMELINE):
+        for index, (minute, action, data) in enumerate(timeline):
             if index and _stop.wait(delay):
                 return
             with SessionLocal() as db:
@@ -132,6 +196,12 @@ def _play(run_id: int, official_id: int, delay: float) -> None:
     hub.publish("everything")
 
 
+def _size(data: dict) -> str:
+    parts = [f"{data['water_level_m']} m of water"] if data.get("water_level_m") else []
+    parts += [f"magnitude {data['magnitude']}"] if data.get("magnitude") else []
+    return ", ".join([*parts, f"radius {data['radius_km']} km"])
+
+
 def _apply(db: Session, run_id: int, official_id: int, action: str, data: dict) -> str:
     run = db.get(SimulationRun, run_id)
     if action == "sos":
@@ -140,19 +210,25 @@ def _apply(db: Session, run_id: int, official_id: int, action: str, data: dict) 
         workflow.analyse(SessionLocal, f"SOS {sos.id} arrived")
         return f"SOS #{sos.id}: {data['emergency_type']}, {data['severity']}, {data['people']} people. {data['note']}"
     with workflow.LOCK:
-        if action == "flood":
+        if action == "start":
             disaster = Disaster(created_by=official_id, simulated=True, **data)
             db.add(disaster)
             db.flush()
             run.disaster_id = disaster.id
-            text = f"Flood begins: {data['water_level_m']} m, radius {data['radius_km']} km"
+            text = f"{data['type'].capitalize()} begins: {_size(data)}"
         elif action == "rise":
             db.execute(update(Disaster).where(Disaster.id == run.disaster_id).values(**data))
-            text = f"Water rises: {data['water_level_m']} m, radius {data['radius_km']} km"
+            text = f"The danger zone grows: {_size(data)}"
         elif action == "hospital":
             values = {k: v for k, v in data.items() if k != "name"}
             db.execute(update(Hospital).where(Hospital.name == data["name"]).values(**values))
             text = f"{data['name']} reports " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in values.items())
+        elif action == "road":
+            db.add(RoadClosure(created_by=official_id, simulated=True, **data))
+            text = f"Road closed: {data['reason']}"
+        elif action == "message":
+            messages.add(db, **data, simulated=True)
+            return f"Public message ({data['channel'].replace('_', ' ').lower()}): \"{data['content']}\""
         else:
             report = NewsReport(disaster_id=run.disaster_id, **data)
             db.add(report)

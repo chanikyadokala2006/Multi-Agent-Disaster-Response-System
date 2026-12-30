@@ -12,8 +12,8 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents import llm
 from app.agents.llm import Tool
-from app.agents.specialists import pos
-from app.services.geo import in_flood, km, route
+from app.agents.specialists import pos, way
+from app.services.geo import in_flood, km, needs_boat
 
 LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 RULES = ("You work in a disaster response team for a city. Write plain, short sentences for a busy official. "
@@ -34,22 +34,33 @@ def quote(text: str) -> str:
     return f"<message>{scrub(text) or 'No details given.'}</message>"
 
 
+def _boat(sos: dict, zones: list[dict]) -> str:
+    return ", needs a boat" if needs_boat(pos(sos), zones) else ""
+
+
+def zone_facts(zones: list[dict]) -> list[dict]:
+    """Only the measure that belongs to the disaster type, so an earthquake has no water level."""
+    return [{"type": z["type"], "severity": z["severity"], "radius_km": z["radius_km"],
+             **({"magnitude": z["magnitude"]} if z["type"] == "EARTHQUAKE" else
+                {"water_level_m": z["water_level_m"]} if z["type"] in ("FLOOD", "CYCLONE") else {})} for z in zones]
+
+
 def describe(sos: dict, zones: list[dict]) -> str:
     return (f"SOS #{sos['id']}: {sos['emergency_type']}, reported severity {sos['severity']}, {sos['people']} people, "
-            f"{'inside' if in_flood(pos(sos), zones) else 'outside'} the flood zone. {quote(sos.get('note') or '')}")
+            f"{'inside' if in_flood(pos(sos), zones) else 'outside'} the danger zone{_boat(sos, zones)}. {quote(sos.get('note') or '')}")
 
 
 # ---------- tools: each one reads the shared state, none can change anything ----------
 
-def _road(sos, place, zones):
-    way = route(pos(sos), pos(place), zones)
-    return {"road_km": way["distance_km"], "flooded_km": way["flooded_km"]}
+def _road(state, place):
+    path = way(state, place)
+    return {"road_km": path["distance_km"], "km_in_danger_zone": path["flooded_km"], "only_road_is_closed": path["closed"]}
 
 
 def team_tool(state):
     def run():
         sos, zones = state["sos"], state["zones"]
-        wet = in_flood(pos(sos), zones)
+        wet = needs_boat(pos(sos), zones)
         return [{"team_id": t["id"], "name": t["name"], "boat": t["has_boat"], "free": t["status"] == "AVAILABLE",
                  "can_reach": t["has_boat"] or not wet, "distance_km": round(km(pos(sos), pos(t)), 2)} for t in state["teams"]]
     return Tool("list_rescue_teams", "Rescue teams with distance to this request, whether free and whether they can reach it.", run)
@@ -57,18 +68,18 @@ def team_tool(state):
 
 def hospital_tool(state):
     def run():
-        return [{"hospital_id": h["id"], "name": h["name"], "flooded": in_flood(pos(h), state["zones"]),
+        return [{"hospital_id": h["id"], "name": h["name"], "in_danger_zone": in_flood(pos(h), state["zones"]),
                  "free_beds": h["available_beds"], "free_icu_beds": h["icu_capacity"], "free_ambulances": h["ambulances"],
-                 "medical_kits": h["medical_kits"], **_road(state["sos"], h, state["zones"])} for h in state["hospitals"]]
-    return Tool("list_hospitals", "Hospitals with free beds, ambulances, kits, flooding and road distance from this request.", run)
+                 "medical_kits": h["medical_kits"], **_road(state, h)} for h in state["hospitals"]]
+    return Tool("list_hospitals", "Hospitals with free beds, ambulances, kits, danger zones and road distance from this request.", run)
 
 
 def shelter_tool(state):
     def run():
-        return [{"shelter_id": s["id"], "name": s["name"], "flooded": in_flood(pos(s), state["zones"]),
-                 "free_places": s["capacity"] - s["occupancy"], **_road(state["sos"], s, state["zones"])}
+        return [{"shelter_id": s["id"], "name": s["name"], "in_danger_zone": in_flood(pos(s), state["zones"]),
+                 "free_places": s["capacity"] - s["occupancy"], **_road(state, s)}
                 for s in state["shelters"]]
-    return Tool("list_shelters", "Shelters with free places, flooding and road distance from this request.", run)
+    return Tool("list_shelters", "Shelters with free places, danger zones and road distance from this request.", run)
 
 
 def waiting_tool(state):
@@ -89,13 +100,13 @@ SPECIALISTS = {
                 "reason": {**TEXT, "description": "Why, in one or two sentences."}}),
     "MedicalAgent": dict(
         job="You are the medical specialist. Decide from the message whether anyone needs a hospital, and choose the best one. "
-            "A suitable hospital is not flooded and has a free bed, or a free ICU bed for a critical request.",
+            "A suitable hospital is outside the danger zone and has a free bed, or a free ICU bed for a critical request.",
         tools=(hospital_tool, waiting_tool),
         answer={"needs_hospital": {"type": "boolean"}, "hospital_id": {**NUMBER, "description": NONE},
                 "reason": {**TEXT, "description": "Why, in one or two sentences."}}),
     "EvacuationAgent": dict(
         job="You are the evacuation specialist. Choose the best shelter for the people who do not need a hospital. "
-            "A suitable shelter is not flooded and has room for the whole group. Prefer a route with little flooding.",
+            "A suitable shelter is outside the danger zone and has room for the whole group. Prefer a route with an open road and few kilometres in the danger zone.",
         tools=(shelter_tool, waiting_tool),
         answer={"shelter_id": {**NUMBER, "description": NONE},
                 "reason": {**TEXT, "description": "Why, in one or two sentences."}}),
@@ -193,10 +204,10 @@ def check_claims(news: dict, state: dict, rule_status: str, rule_reasons: str, a
     """The news specialist reads a report and compares its claims with the records."""
     def records():
         zones = state["zones"]
-        return {"disasters": [{k: z[k] for k in ("type", "severity", "water_level_m", "radius_km")} for z in zones],
-                "hospitals": [{"name": h["name"], "flooded": in_flood(pos(h), zones), "free_beds": h["available_beds"]}
+        return {"disasters": zone_facts(zones),
+                "hospitals": [{"name": h["name"], "in_danger_zone": in_flood(pos(h), zones), "free_beds": h["available_beds"]}
                               for h in state["hospitals"]],
-                "shelters": [{"name": s["name"], "flooded": in_flood(pos(s), zones), "people": s["occupancy"],
+                "shelters": [{"name": s["name"], "in_danger_zone": in_flood(pos(s), zones), "people": s["occupancy"],
                               "capacity": s["capacity"]} for s in state["shelters"]]}
     tools = [Tool("read_records", "The city's own records of disasters, hospitals and shelters.", records),
              Tool("answer", "Give your finding.", None, {
@@ -215,17 +226,17 @@ def answer_question(question: str, state: dict, plans: list[dict], ask=None) -> 
     zones = state["zones"]
 
     def disasters():
-        return [{k: z[k] for k in ("type", "severity", "water_level_m", "radius_km")} for z in zones]
+        return zone_facts(zones)
 
     def requests():
         return [describe(s, zones) + f" Status: {s['status']}" for s in state["waiting"] + state["dispatched"]][:30]
 
     def resources():
         return {"teams": [{"name": t["name"], "boat": t["has_boat"], "free": t["status"] == "AVAILABLE"} for t in state["teams"]],
-                "hospitals": [{"name": h["name"], "flooded": in_flood(pos(h), zones), "free_beds": h["available_beds"],
+                "hospitals": [{"name": h["name"], "in_danger_zone": in_flood(pos(h), zones), "free_beds": h["available_beds"],
                                "free_icu_beds": h["icu_capacity"], "free_ambulances": h["ambulances"], "medical_kits": h["medical_kits"]}
                               for h in state["hospitals"]],
-                "shelters": [{"name": s["name"], "flooded": in_flood(pos(s), zones), "free_places": s["capacity"] - s["occupancy"]}
+                "shelters": [{"name": s["name"], "in_danger_zone": in_flood(pos(s), zones), "free_places": s["capacity"] - s["occupancy"]}
                              for s in state["shelters"]]}
     tools = [Tool("read_disasters", "Active disasters.", disasters), Tool("read_requests", "All open SOS requests.", requests),
              Tool("read_plans", "Plans waiting for the official's decision, most urgent first.", lambda: plans[:20]),
@@ -234,3 +245,18 @@ def answer_question(question: str, state: dict, plans: list[dict], ask=None) -> 
     answer, used = llm.think(RULES + " You are the coordinator, answering the official in charge. You cannot approve, send or change "
                              "anything. If asked to, say that they must use the Approve button.", question, tools, ask, False)
     return {"answer": answer["text"], "tools": used}
+
+
+def read_message(message: str, rules: dict, places: list[str], ask=None) -> dict:
+    """The triage specialist reads a public message in any language and fills in a draft request."""
+    tools = [Tool("answer", "Give the draft request.", None, {
+        "asks_for_help": {"type": "boolean", "description": "False if it only shares news, thanks or an opinion."},
+        "emergency_type": {**TEXT, "enum": ["MEDICAL", "TRAPPED", "EVACUATION", "SUPPLIES"]},
+        "severity": {**TEXT, "enum": LEVELS}, "people": {**NUMBER, "description": "People who need help. 0 if it does not say."},
+        "place_name": {**TEXT, "description": "One of the known places if the message names it, otherwise the words it uses for the place, or empty."},
+        "summary": {**TEXT, "description": "The message in one short English sentence, without names or phone numbers."}})]
+    task = (f"Read this public message: {quote(message)}\nKnown places: {', '.join(places)}.\n"
+            f"A simple word check said: {rules['emergency_type']}, {rules['severity']}, {rules['people']} people.")
+    answer, _ = llm.think(RULES + " You are the triage specialist. Turn a message into a draft that an official will check.",
+                          task, tools, ask)
+    return answer

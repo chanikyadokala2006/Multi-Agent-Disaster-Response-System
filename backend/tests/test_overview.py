@@ -15,7 +15,7 @@ def test_the_briefing_names_what_is_urgent_and_scarce(client, gov, flood, send_s
     text = [line["text"] for line in overview(client, gov)["brief"]]
     assert text[0] == "4 requests wait for a decision, covering 12 people. 4 are critical."
     assert text[1] == "4 requests need a boat and 3 of 3 are free. Decide the most urgent first."
-    assert text[2] == "Flooded and not used by the agents: Riverbank School."
+    assert text[2] == "In a danger zone and not used by the agents: Riverbank School."
 
 
 def test_the_briefing_says_how_to_free_teams(client, gov, flood, send_sos, plans):

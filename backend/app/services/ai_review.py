@@ -15,13 +15,14 @@ from app.agents.llm import BadAnswer, ModelDown
 from app.agents.reasoning import LEVELS, ReasoningTeam
 from app.config import settings
 from app.db import SessionLocal
-from app.models.tables import AIReview, NewsReport, SOSRequest, now
+from app.models.tables import AIReview, NewsReport, PublicMessage, SOSRequest, now
 from app.services import workflow
 from app.services.realtime import hub
 
 log = logging.getLogger(__name__)
 MAX_REVIEWS = 3      # per request, so changing conditions cannot use up a free plan
 MAX_NEWS_WAITING = 5  # only the newest reports are read
+MAX_MESSAGES_WAITING = 10
 team = ReasoningTeam()
 _stop = threading.Event()
 _status = {"state": "idle", "message": "", "sos_id": None}
@@ -84,7 +85,7 @@ def refused(choices: dict, plan: dict, state: dict) -> list[str]:
 def _next_sos(db: Session) -> SOSRequest | None:
     waiting = [(json.loads(r.content), r.sos_request_id) for r in workflow.pending(db, kind="SOS_RESPONSE")]
     for plan, sos_id in sorted(waiting, key=lambda w: (-w[0]["score"], w[1])):
-        if not plan.get("ai") and _count(db, sos_request_id=sos_id) < MAX_REVIEWS:
+        if not plan.get("ai") and not plan.get("chosen_by_official") and _count(db, sos_request_id=sos_id) < MAX_REVIEWS:
             return db.get(SOSRequest, sos_id)
     return None
 
@@ -165,6 +166,44 @@ def review_news() -> bool:
     return True
 
 
+def review_message() -> bool:
+    """Read the newest public message that waits. The draft stays a draft: only an official can make it a request."""
+    with SessionLocal() as db:
+        waiting = db.scalars(select(PublicMessage).where(PublicMessage.status == "NEW").order_by(PublicMessage.id.desc())
+                             .limit(MAX_MESSAGES_WAITING)).all()
+        message = next((m for m in waiting if not _count(db, message_id=m.id)), None)
+        if not message:
+            return False
+        message_id, content, draft = message.id, message.content, json.loads(message.draft)
+        state = workflow.shared_state(db)
+    _set("working")
+    places = {p["name"]: p for p in state["hospitals"] + state["shelters"]}
+    failure, found = "", {}
+    try:
+        found = reasoning.read_message(content, draft, list(places))
+    except BadAnswer as error:
+        failure = str(error)
+    with SessionLocal() as db:
+        message = db.get(PublicMessage, message_id)
+        db.add(AIReview(message_id=message_id, model=settings.AI_NAME, status="FAILED" if failure else "DONE",
+                        content=json.dumps({"error": failure} if failure else found)))
+        if not failure and message.status == "NEW":
+            place = draft["place"]
+            if not place and (known := places.get(found["place_name"])):
+                place = {"lat": known["lat"], "lon": known["lon"], "name": f"near {known['name']}"}
+            people = min(max(found["people"], 0), 50)
+            message.draft = json.dumps({
+                **draft, "asks_for_help": found["asks_for_help"] or draft["asks_for_help"], "emergency_type": found["emergency_type"],
+                "severity": max(found["severity"], draft["severity"], key=LEVELS.index), "people": people or draft["people"],
+                "place": place, "place_words": found["place_name"], "summary": found["summary"], "read_by": settings.AI_NAME,
+                "missing": [m for m in draft["missing"] if m != "kind of help" and not (m == "place" and place)
+                            and not (m == "number of people" and people)]})
+            workflow.audit(db, "AI_MESSAGE_READ", {"message_id": message_id, "model": settings.AI_NAME})
+        db.commit()
+    hub.publish("messages", workflow.GOV)
+    return True
+
+
 def ask(question: str) -> dict:
     if not settings.AI_ENABLED:
         raise workflow.Conflict("Questions need an AI key. The README explains how to add one.")
@@ -181,7 +220,7 @@ def _loop() -> None:
     pause = 1.0
     while not _stop.wait(pause):
         try:
-            busy = review_sos() or review_news()
+            busy = review_sos() or review_message() or review_news()
             _set("idle")
             pause = 0.1 if busy else 1.0
         except ModelDown as error:

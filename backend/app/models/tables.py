@@ -55,6 +55,7 @@ class Disaster(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     radius_km: Mapped[float] = mapped_column(Float, default=1.0)       # GUESS: circular hazard zone
     water_level_m: Mapped[float] = mapped_column(Float, default=0.0)   # GUESS: input for severity
+    magnitude: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")  # GUESS: earthquakes only
     simulated: Mapped[bool] = mapped_column(default=False)             # GUESS
 
 
@@ -74,6 +75,7 @@ class SOSRequest(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     people: Mapped[int] = mapped_column(default=1)                     # GUESS: needed for shelter space
     note: Mapped[str] = mapped_column(String(500), default="")         # GUESS
+    official_choices: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")  # GUESS: an official's own picks
     anonymised: Mapped[bool] = mapped_column(default=False, server_default=false())  # GUESS: see services/privacy.py
 
 
@@ -89,6 +91,10 @@ class Hospital(Base):
     icu_capacity: Mapped[int]    # treated as ICU beds free now
     ambulances: Mapped[int]      # treated as ambulances free now
     medical_kits: Mapped[int]    # GUESS: "supplies" in FR-06
+    kits_per_day: Mapped[float] = mapped_column(Float, default=2, server_default="2")  # GUESS: normal daily use
+    fuel_l: Mapped[float] = mapped_column(Float, default=600, server_default="600")    # GUESS: generator fuel at `counted_at`
+    fuel_per_day: Mapped[float] = mapped_column(Float, default=120, server_default="120")
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Shelter(Base):
@@ -101,6 +107,8 @@ class Shelter(Base):
     lon: Mapped[float]
     capacity: Mapped[int]
     occupancy: Mapped[int]
+    water_l: Mapped[float] = mapped_column(Float, default=2000, server_default="2000")  # GUESS: water at `counted_at`
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RescueTeam(Base):  # GUESS: FR-05 mentions rescue resources, the ER diagram has no table
@@ -111,6 +119,48 @@ class RescueTeam(Base):  # GUESS: FR-05 mentions rescue resources, the ER diagra
     lon: Mapped[float]
     has_boat: Mapped[bool]
     status: Mapped[str] = mapped_column(String(20), default="AVAILABLE")  # or DEPLOYED
+
+
+class RoadClosure(Base):  # GUESS: roadblocks (project objective 6). Every road within the radius is closed.
+    __tablename__ = "road_closures"
+    __table_args__ = (one_of("status", ("CLOSED", "REOPENED")),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lat: Mapped[float]
+    lon: Mapped[float]
+    radius_km: Mapped[float] = mapped_column(Float, default=0.1)
+    reason: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="CLOSED")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    simulated: Mapped[bool] = mapped_column(default=False)
+
+
+class PublicMessage(Base):  # GUESS: an SMS, call note or post that is not a request yet (project objective 7)
+    __tablename__ = "public_messages"
+    __table_args__ = (one_of("status", ("NEW", "REQUEST_MADE", "SENT_TO_NEWS", "DISMISSED")),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(20))  # SMS, CALL or SOCIAL_MEDIA
+    content: Mapped[str] = mapped_column(Text)
+    draft: Mapped[str] = mapped_column(Text)  # JSON from the triage agent
+    status: Mapped[str] = mapped_column(String(20), default="NEW", index=True)
+    sos_request_id: Mapped[int | None] = mapped_column(ForeignKey("sos_requests.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    simulated: Mapped[bool] = mapped_column(default=False)
+
+
+class RestockOrder(Base):  # GUESS: supplies an official has ordered (project objective 8)
+    __tablename__ = "restock_orders"
+    __table_args__ = (one_of("status", ("ORDERED", "DELIVERED", "CANCELLED")),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recommendation_id: Mapped[int] = mapped_column(ForeignKey("recommendations.id"))
+    place_type: Mapped[str] = mapped_column(String(20))  # HOSPITAL or SHELTER
+    place_id: Mapped[int]
+    place: Mapped[str] = mapped_column(String(100))
+    item: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20), default="ORDERED")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class NewsReport(Base):
@@ -147,7 +197,7 @@ class Recommendation(Base):
     sos_request_id: Mapped[int | None] = mapped_column(ForeignKey("sos_requests.id"), index=True)
     disaster_id: Mapped[int | None] = mapped_column(ForeignKey("disasters.id"))  # GUESS
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("recommendations.id"))  # GUESS
-    kind: Mapped[str] = mapped_column(String(30))  # GUESS: SOS_RESPONSE, REDIRECT, DISASTER_ASSESSMENT, REALLOCATION
+    kind: Mapped[str] = mapped_column(String(30))  # GUESS: SOS_RESPONSE, REDIRECT, DISASTER_ASSESSMENT, REALLOCATION, RESTOCK
     agent_name: Mapped[str] = mapped_column(String(40))
     content: Mapped[str] = mapped_column(Text)  # JSON
     status: Mapped[str] = mapped_column(String(20), index=True)
@@ -162,6 +212,7 @@ class AIReview(Base):  # GUESS: what the AI team said about a request or a news 
     id: Mapped[int] = mapped_column(primary_key=True)
     sos_request_id: Mapped[int | None] = mapped_column(ForeignKey("sos_requests.id"), index=True)
     news_id: Mapped[int | None] = mapped_column(ForeignKey("news_reports.id"), index=True)
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("public_messages.id"), index=True)
     model: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20))  # DONE or FAILED
     content: Mapped[str] = mapped_column(Text)  # JSON
@@ -196,6 +247,7 @@ class SimulationRun(Base):  # GUESS: FR-16 asks for recorded timelines
     started_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     disaster_id: Mapped[int | None] = mapped_column(ForeignKey("disasters.id"))
     status: Mapped[str] = mapped_column(String(20), default="RUNNING")
+    scenario: Mapped[str] = mapped_column(String(20), default="FLOOD", server_default="FLOOD")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

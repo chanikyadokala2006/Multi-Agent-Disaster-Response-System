@@ -16,7 +16,7 @@ from app.api.routes import router
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.security import user_for_token
-from app.services import ai_review, privacy, scenario
+from app.services import ai_review, privacy, scenario, workflow
 from app.services.external import ServiceDown
 from app.services.realtime import hub
 from app.services.workflow import Conflict
@@ -40,24 +40,35 @@ def daily_cleanup() -> None:
         privacy.anonymise_old_requests(db)
 
 
-async def every_day() -> None:
+def check_supplies() -> None:
+    """Stocks run down without any event, so look at them from time to time."""
+    with workflow.LOCK, SessionLocal() as db:
+        workflow.replan(db, "Regular check of supplies")
+        db.commit()
+    hub.publish("recommendations", workflow.GOV)
+
+
+async def every(seconds: float, work, first: bool) -> None:
     while True:
-        try:
-            await run_in_threadpool(daily_cleanup)
-        except Exception:
-            log.exception("The daily clean-up failed and will run again tomorrow")
-        await asyncio.sleep(24 * 3600)
+        if first:
+            try:
+                await run_in_threadpool(work)
+            except Exception:
+                log.exception("%s failed and will run again later", work.__name__)
+        first = True
+        await asyncio.sleep(seconds)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     hub.loop = asyncio.get_running_loop()
     await run_in_threadpool(prepare)
-    cleanup = asyncio.create_task(every_day())
+    jobs = [asyncio.create_task(every(24 * 3600, daily_cleanup, True)), asyncio.create_task(every(600, check_supplies, False))]
     ai_review.start()
     yield
     ai_review.stop()
-    cleanup.cancel()
+    for job in jobs:
+        job.cancel()
     scenario.stop_all()
 
 

@@ -1,6 +1,6 @@
 """Data retention (NFR-12). DESIGN GUESS: 30 days after a request is finished, its details are blurred.
 
-The request itself stays for statistics. The note is deleted, the location is rounded to about
+The request itself stays for statistics. The note and the text of public messages are deleted, the location is rounded to about
 one kilometre, and exact points are removed from the stored recommendations.
 """
 import json
@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.tables import AIReview, Recommendation, SOSRequest, now
+from app.models.tables import AIReview, PublicMessage, Recommendation, SOSRequest, now
 from app.services.workflow import audit
 
 FINISHED = ("RESOLVED", "REJECTED", "CLOSED")
@@ -31,6 +31,10 @@ def anonymise_old_requests(db: Session) -> int:
         db.execute(delete(AIReview).where(AIReview.sos_request_id == sos.id))
         for rec in db.scalars(select(Recommendation).where(Recommendation.sos_request_id == sos.id)):
             rec.content = json.dumps(_blur(json.loads(rec.content)))
+    for message in db.scalars(select(PublicMessage).where(PublicMessage.status != "NEW", PublicMessage.content != "",
+                                                          PublicMessage.created_at < limit)):
+        message.content, message.draft = "", json.dumps(_blur(json.loads(message.draft) | {"summary": "", "place": None, "place_words": ""}))
+        db.execute(delete(AIReview).where(AIReview.message_id == message.id))
     if old:
         audit(db, "OLD_REQUESTS_ANONYMISED", {"sos_request_ids": [s.id for s in old]})
     db.commit()

@@ -176,9 +176,9 @@ def test_every_agent_finding_is_stored_under_the_combined_plan(client, db, gov, 
 def test_simulation_runs_to_the_end_without_deciding_anything(client, db, gov):
     assert client.post("/api/simulations", json={"seconds_per_step": 0}, headers=gov).status_code == 201
     run = wait_for_simulation(client, gov)
-    assert run["status"] == "FINISHED" and len(run["events"]) == len(scenario.TIMELINE)
+    assert run["status"] == "FINISHED" and len(run["events"]) == len(scenario.FLOOD_TIMELINE)
     assert count(db, Alert) == 0
-    sos = sum(step[1] == "sos" for step in scenario.TIMELINE)
+    sos = sum(step[1] == "sos" for step in scenario.FLOOD_TIMELINE)
     assert db.scalar(select(func.count()).where(SOSRequest.status == "UNDER_REVIEW")) == sos
     assert client.post("/api/simulations", json={"seconds_per_step": 0}, headers=gov).status_code == 201
     wait_for_simulation(client, gov)
