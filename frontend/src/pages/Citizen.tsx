@@ -24,7 +24,8 @@ export default function Citizen() {
   const [advice, setAdvice] = useState<Advice>();
   const [sent, setSent] = useState<number>();
   const { busy, error, run } = useAction();
-  const routes = useMemo(() => (advice?.route ? [{ path: advice.route.path, label: `To ${advice.shelter?.name}` }] : []), [advice]);
+  const routes = useMemo(() => (advice?.route ? [{ path: advice.route.path, label: `To ${advice.shelter?.name}` }]
+    : (mine.data ?? []).flatMap((s) => s.directions ?? []).map((d) => ({ path: d.path, label: `Official route to ${d.to}` }))), [advice, mine.data]);
 
   const choose = (p: Point) => { setPlace(p); setAdvice(undefined); };
   const locate = () => run(() => new Promise<void>((done, fail) => {
@@ -66,7 +67,7 @@ export default function Citizen() {
           {advice && (
             <p className="note" role="status">
               {advice.shelter && advice.route
-                ? `Suggested shelter: ${advice.shelter.name}, ${advice.route.distance_km} km. ${advice.route.flooded_km ? `${advice.route.flooded_km} km of this route is flooded. Do not cross it, send an SOS instead.` : 'The route is dry.'} This is guidance, not an official order.`
+                ? `Suggested shelter: ${advice.shelter.name}, ${advice.route.distance_km} km. ${advice.route.flooded_km ? `${advice.route.flooded_km} km of this route is in the danger zone. Do not go there on your own, send an SOS instead.` : 'The route stays outside the danger zone.'}${advice.route.closed ? ' A road on this way is closed.' : ''} This is guidance, not an official order.`
                 : `${advice.gaps.join('. ')}. Send an SOS instead.`}
             </p>
           )}
@@ -81,6 +82,7 @@ export default function Citizen() {
             {mine.data?.map((s) => (
               <li key={s.id}>
                 <div className="row between"><strong>SOS #{s.id}: {words(s.emergency_type)}, {countPeople(s.people)}</strong>{!(s.status in STEPS) && <Badge value={s.status} />}</div>
+                {s.status === 'DISPATCHED' && !!s.directions?.length && <p className="dim">The yellow line on the map is the planned way to {s.directions.map((d) => d.to).join(' and ')}. First do what your official alert says.</p>}
                 {s.status in STEPS && (
                   <ol className="track" aria-label="Progress">
                     {['Sent', 'Official is reviewing', 'Help is on the way', 'Finished'].map((label, i) => (
@@ -94,7 +96,7 @@ export default function Citizen() {
         </Panel>
         <Panel title="Shelters" icon={<Home size={18} color="var(--accent-emerald)" />}>
           <ul className="list">
-            {situation.data?.shelters.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">Flooded, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
+            {situation.data?.shelters.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">In danger, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
           </ul>
         </Panel>
       </div>

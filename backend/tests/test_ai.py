@@ -36,6 +36,8 @@ class FakeService:
             return 200, call("ask_specialists", RescueAgent="Who can go?", MedicalAgent="Is anyone hurt?", EvacuationAgent="Where to?")
         if "answering the official" in role:
             return 200, call("reply", text="SOS #1 first.") if used else call("read_plans")
+        if "triage specialist" in role:
+            return 200, call("answer", **self.message)
         if "news specialist" in role:
             return 200, call("answer", **self.news) if used else call("read_records")
         if not used:
@@ -289,3 +291,24 @@ def test_another_model_takes_over_when_one_only_sends_nonsense(service):
     done = Tool("answer", "Done", None, {"text": {"type": "string"}})
     answer, _ = llm.think("test", "test", [Tool("look", "Look", lambda: 1), done])
     assert answer == {"text": "fine"} and [r["model"] for r in service.requests] == ["one", "one", "two", "two"]
+
+
+def test_a_message_in_another_language_becomes_a_draft(client, gov, flood, service):
+    text = "\u0c2e\u0c47\u0c2e\u0c41 5 \u0c2e\u0c02\u0c26\u0c3f\u0c2e\u0c3f, call 98765 43210"
+    client.post("/api/messages", json={"channel": "SMS", "messages": [text]}, headers=gov)
+    service.message = dict(asks_for_help=True, emergency_type="TRAPPED", severity="LOW", people=5, place_name="Town Hall", summary="Five people need help.")
+    assert ai_review.review_message() and not ai_review.review_message()
+    assert "43210" not in json.dumps(service.requests)
+    [message] = client.get("/api/messages", headers=gov).json()
+    draft = message["draft"]
+    assert (draft["emergency_type"], draft["people"], draft["place"]["name"]) == ("TRAPPED", 5, "near Town Hall")
+    assert draft["severity"] == "MEDIUM", "the AI may not make it less serious than the rules did"
+    assert message["status"] == "NEW" and draft["missing"] == [] and client.get("/api/sos", headers=gov).json() == []
+
+
+def test_the_ai_does_not_review_a_plan_an_official_changed(client, gov, flood, send_sos, plans, service):
+    send_sos()
+    [rec] = plans()
+    team = client.get(f"/api/recommendations/{rec['id']}/options", headers=gov).json()["team"][-1]["id"]
+    client.post(f"/api/recommendations/{rec['id']}/change", json={"team": team}, headers=gov)
+    assert not ai_review.review_sos() and plans()[0]["content"]["team"]["id"] == team

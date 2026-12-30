@@ -7,6 +7,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect
@@ -88,6 +89,12 @@ for down in (ServiceDown, ModelDown, BadAnswer):
     app.add_exception_handler(down, _error(502))
 app.add_exception_handler(LookupError, _error(404))
 app.add_exception_handler(PermissionError, _error(403))
+
+
+@app.exception_handler(RequestValidationError)
+async def _bad_input(_, exc: RequestValidationError):
+    """Leaves the input out of the answer: it may hold a password, or NaN, which JSON cannot carry."""
+    return JSONResponse({"detail": [{"loc": e["loc"], "msg": e["msg"].removeprefix("Value error, ")} for e in exc.errors()]}, 422)
 
 
 def _identify(token: str) -> tuple[int, str] | None:

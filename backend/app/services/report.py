@@ -68,13 +68,13 @@ def build(db: Session) -> dict:
                       *([f"{_s(messages, 'public message has', 'public messages have')} not been handled."] if messages else [])]),
         ("Rescue teams", [f"{free} of {len(state['teams'])} teams are free: "
                           f"{', '.join(t['name'] for t in state['teams'] if t['status'] == 'AVAILABLE') or 'none'}."]),
-        ("Hospitals", [f"{h['name']}: {'inside a danger zone, not used. ' if unsafe(h) else ''}{h['available_beds']} beds, {h['icu_capacity']} ICU beds, "
-                       f"{h['ambulances']} ambulances and {h['medical_kits']} kits free." for h in state["hospitals"]]),
+        ("Hospitals", [f"{h['name']}: {'inside a danger zone, not used. ' if unsafe(h) else ''}free beds {h['available_beds']}, free ICU beds {h['icu_capacity']}, "
+                       f"free ambulances {h['ambulances']}, medical kits {h['medical_kits']}." for h in state["hospitals"]]),
         ("Shelters", [f"{s['name']}: {'inside a danger zone, not used. ' if unsafe(s) else ''}{s['occupancy']} people inside, "
                       f"{s['capacity'] - s['occupancy']} of {s['capacity']} places free." for s in state["shelters"]]),
         ("Supplies that run out first", [f"{f['item'].capitalize()} at {f['place']}: {f['left']} {f['unit']} left, about {f['hours_left']} hours."
                                          for f in supplies.forecast(state)[:4] if f["hours_left"] is not None]
-         + [f"On order: {o.amount} of {o.item} for {o.place}." for o in ordered]),
+         + [f"On order: {o.amount} {supplies.UNITS[o.item]} for {o.place}." for o in ordered]),
         ("Closed roads", [f"{c['reason']} ({c['lat']:.4f}, {c['lon']:.4f})" for c in state["closures"]] or ["None reported."]),
         ("Public alerts in the last 24 hours", [a.message for a in alerts] or ["None."]),
         ("How fast we work, last 24 hours", [

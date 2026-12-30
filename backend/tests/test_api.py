@@ -91,3 +91,12 @@ def test_live_updates_need_a_login_and_reach_the_official(client, gov, flood, se
         assert ws.receive_json() == {"changed": "everything"}
         send_sos()
         assert {ws.receive_json()["changed"], ws.receive_json()["changed"]} == {"sos", "recommendations"}
+
+
+def test_odd_input_is_refused_not_a_crash(client, gov, citizen):
+    headers = {**citizen, "Content-Type": "application/json"}
+    for number in ("NaN", "Infinity", "1e400"):
+        body = '{"lat": %s, "lon": 83.27, "emergency_type": "TRAPPED", "severity": "LOW"}' % number
+        assert client.post("/api/sos", content=body, headers=headers).status_code == 422
+    assert client.post("/api/sos/999999999999999999999/resolve", headers=gov).status_code == 422
+    assert client.post("/api/news", json={"source": "a", "content": "b\x00c"}, headers=gov).json()["content"] == "bc"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentSays, aiState, duration, explain, isShort, planSteps, recKey, recTitle, redirectSteps, rivals, words } from './logic';
+import { agentSays, aiState, disasterSize, duration, explain, isShort, planSteps, recKey, recSteps, recTitle, redirectSteps, rivals, words } from './logic';
 import type { Plan, Recommendation } from './types';
 
 const plan: Plan = {
@@ -13,7 +13,7 @@ describe('planSteps', () => {
   it('lists every action an approval triggers, including flooded road', () => {
     expect(planSteps(plan)).toEqual([
       'Send Boat Team 1, 1.2 km away, by boat', 'Send an ambulance from Eastgate', 'Reserve an ICU bed at Riverside',
-      'Hold 2 places at Town Hall, 3.1 km by road (1.4 km flooded)']);
+      'Hold 2 places at Town Hall, 3.1 km by road (1.4 km in the danger zone)']);
   });
   it('leaves out what the plan does not have', () => {
     expect(planSteps({ ...plan, team: null, hospital: null, ambulance_from: null, shelter: null })).toEqual([]);
@@ -26,7 +26,7 @@ it('names each kind of recommendation', () => {
 });
 
 it('flags hospitals that are running short', () => {
-  const h = { id: 1, name: '', lat: 0, lon: 0, available_beds: 9, icu_capacity: 0, ambulances: 1, medical_kits: 9, flooded: false };
+  const h = { id: 1, name: '', lat: 0, lon: 0, available_beds: 9, icu_capacity: 0, ambulances: 1, medical_kits: 9, flooded: false, kits_per_day: 2, fuel_per_day: 1, counted_at: null };
   expect(isShort(h)).toBe(false);
   expect(isShort({ ...h, medical_kits: 4 })).toBe(true);
 });
@@ -37,14 +37,14 @@ it('explains an agent finding in plain lines', () => {
   expect(explain({ score: 95, score_parts: { 'severity CRITICAL': 70, 'type MEDICAL': 15 }, needs_boat: true, team: null, gaps: [],
     route: { path: [], distance_km: 3, flooded_km: 1 } })).toEqual([
     ['Score', '95'], ['Score parts', 'severity CRITICAL +70, type MEDICAL +15'], ['Needs boat', 'yes'], ['Team', 'none'],
-    ['Route', '3 km, 1 km of it flooded']]);
+    ['Route', '3 km, 1 km of it in the danger zone']]);
 });
 
 it('describes a redirect, including when no new place exists', () => {
   const base = { score: 101, gaps: [], shelter_people: 2, hospital_route: null, shelter_route: null, from_hospital: null, hospital: null };
   const from_shelter = { id: 1, name: 'Riverbank School' };
   expect(redirectSteps({ ...base, from_shelter, shelter: { id: 3, name: 'College Campus' } })).toEqual([
-    'Tell them not to go to Riverbank School, which is now flooded', 'Hold 2 places at College Campus']);
+    'Tell them not to go to Riverbank School, which is now in the danger zone', 'Hold 2 places at College Campus']);
   expect(redirectSteps({ ...base, from_shelter, shelter: null })).toHaveLength(1);
 });
 
@@ -74,4 +74,23 @@ it('says where a plan without AI reasons comes from', () => {
   expect(aiState(ai, 4)).toContain('checking this plan now');
   expect(aiState(ai, 5)).toContain('all their tries');
   expect(aiState({ ...ai, state: 'error', message: 'Free limit.' }, 6)).toContain('Free limit.');
+});
+
+it('says why someone is sent another way', () => {
+  const base = { score: 101, gaps: [], shelter_people: 2, hospital_route: null, shelter_route: null, from_hospital: null, hospital: null };
+  const town = { id: 2, name: 'Town Hall' }, road_closed = { hospital: false, shelter: true };
+  expect(redirectSteps({ ...base, from_shelter: town, shelter: town, road_closed })).toEqual(['Send them a new route to Town Hall, because a road on the way is closed']);
+  expect(redirectSteps({ ...base, from_shelter: town, shelter: { id: 3, name: 'College Campus' }, road_closed })[0]).toBe('Tell them that the road to Town Hall is closed');
+});
+
+it('describes a disaster in the measure that fits it', () => {
+  const d = { water_level_m: 2, magnitude: 6, radius_km: 1.5 };
+  expect(['FLOOD', 'EARTHQUAKE', 'WILDFIRE'].map((type) => disasterSize({ ...d, type }))).toEqual([
+    'water 2 m, 1.5 km around the centre', 'magnitude 6, 1.5 km around the centre', '1.5 km around the centre']);
+});
+
+it('lists a restock order with the time that is left', () => {
+  const rec = { id: 1, sos_request_id: null, disaster_id: null, status: 'PENDING', created_at: '', kind: 'RESTOCK',
+    content: { gaps: [], orders: [{ place: 'Town Hall', item: 'water', unit: 'litres', amount: 700, hours_left: 5 }] } };
+  expect(recSteps(rec as Recommendation)).toEqual(['Order 700 litres of water for Town Hall, which has about 5 h left']);
 });

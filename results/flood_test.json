@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-29T11:08:03+00:00",
-  "commit": "bb05a05",
+  "started_utc": "2026-12-30T11:31:59+00:00",
+  "commit": "2750544",
   "database": "sqlite",
   "python": "3.13.18",
   "roads": "OpenStreetMap",
@@ -34,7 +34,7 @@
     {
       "check": "Every decision and alert is in the audit trail",
       "passed": true,
-      "detail": "139 entries"
+      "detail": "142 entries"
     },
     {
       "check": "Nobody was sent to a flooded hospital or shelter",
@@ -69,33 +69,33 @@
     {
       "check": "The official's page received live updates",
       "passed": true,
-      "detail": "{'everything': 44, 'sos': 11, 'recommendations': 11}"
+      "detail": "{'everything': 45, 'sos': 11, 'recommendations': 11}"
     },
     {
       "check": "95% of ordinary requests finished in under 2 seconds",
       "passed": true,
-      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3549, 'errors': 0, 'median_ms': 7.3, 'p95_ms': 30.5, 'max_ms': 106.0}"
+      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3632, 'errors': 0, 'median_ms': 5.0, 'p95_ms': 28.0, 'max_ms': 220.0}"
     }
   ],
-  "sos_reply_ms": 6.3,
+  "sos_reply_ms": 5.5,
   "sos_to_recommendation_ms": {
-    "median": 88.8,
-    "max": 274.2
+    "median": 81.4,
+    "max": 176.3
   },
-  "sos_plans_replaced_by_replanning": 59,
+  "sos_plans_replaced_by_replanning": 58,
   "load_test": {
     "clients": 20,
     "seconds": 20,
-    "requests": 3549,
+    "requests": 3632,
     "errors": 0,
-    "median_ms": 7.3,
-    "p95_ms": 30.5,
-    "max_ms": 106.0
+    "median_ms": 5.0,
+    "p95_ms": 28.0,
+    "max_ms": 220.0
   },
   "timeline": [
     {
       "minute": 0,
-      "event": "Flood begins: 0.8 m, radius 1.2 km"
+      "event": "Flood begins: 0.8 m of water, radius 1.2 km"
     },
     {
       "minute": 5,
@@ -119,7 +119,7 @@
     },
     {
       "minute": 25,
-      "event": "Water rises: 1.9 m, radius 2.0 km"
+      "event": "The danger zone grows: 1.9 m of water, radius 2.0 km"
     },
     {
       "minute": 28,
@@ -139,7 +139,7 @@
     },
     {
       "minute": 40,
-      "event": "Water rises: 2.6 m, radius 2.8 km"
+      "event": "The danger zone grows: 2.6 m of water, radius 2.8 km"
     },
     {
       "minute": 42,
@@ -182,7 +182,7 @@
       "minute_order": 1
     },
     {
-      "recommendation": 30,
+      "recommendation": 32,
       "kind": "SOS_RESPONSE",
       "sos": 2,
       "approved": true,
@@ -196,20 +196,20 @@
       "minute_order": 2
     },
     {
-      "recommendation": 55,
+      "recommendation": 47,
       "kind": "SOS_RESPONSE",
-      "sos": 6,
+      "sos": 5,
       "approved": true,
       "http": 200,
       "priority": "HIGH",
       "sent_to": [
-        "Town Hall"
+        "Sports Stadium"
       ],
       "flooded_target": false,
       "minute_order": 3
     },
     {
-      "recommendation": 45,
+      "recommendation": 42,
       "kind": "SOS_RESPONSE",
       "sos": 4,
       "approved": false,
@@ -231,7 +231,7 @@
       "minute_order": 5
     },
     {
-      "recommendation": 85,
+      "recommendation": 82,
       "kind": "REDIRECT",
       "sos": 2,
       "approved": true,
@@ -244,7 +244,7 @@
       "minute_order": 6
     },
     {
-      "recommendation": 88,
+      "recommendation": 85,
       "kind": "DISASTER_ASSESSMENT",
       "sos": null,
       "approved": true,
@@ -255,7 +255,7 @@
       "minute_order": 7
     },
     {
-      "recommendation": 110,
+      "recommendation": 107,
       "kind": "DISASTER_ASSESSMENT",
       "sos": null,
       "approved": true,
@@ -266,7 +266,7 @@
       "minute_order": 8
     },
     {
-      "recommendation": 127,
+      "recommendation": 124,
       "kind": "SOS_RESPONSE",
       "sos": 8,
       "approved": true,
@@ -280,7 +280,7 @@
       "minute_order": 9
     },
     {
-      "recommendation": 177,
+      "recommendation": 174,
       "kind": "DISASTER_ASSESSMENT",
       "sos": null,
       "approved": true,
@@ -291,7 +291,7 @@
       "minute_order": 10
     },
     {
-      "recommendation": 189,
+      "recommendation": 186,
       "kind": "SOS_RESPONSE",
       "sos": 7,
       "approved": true,
@@ -304,7 +304,7 @@
       "minute_order": 11
     },
     {
-      "recommendation": 256,
+      "recommendation": 253,
       "kind": "SOS_RESPONSE",
       "sos": 11,
       "approved": true,
@@ -317,21 +317,21 @@
       "minute_order": 12
     },
     {
-      "recommendation": 286,
+      "recommendation": 283,
       "kind": "SOS_RESPONSE",
-      "sos": 5,
+      "sos": 6,
       "approved": true,
       "http": 200,
       "priority": "HIGH",
       "sent_to": [
-        "Sports Stadium"
+        "Town Hall"
       ],
       "flooded_target": false,
       "minute_order": 13
     },
     {
-      "recommendation": 301,
-      "kind": "REALLOCATION",
+      "recommendation": 315,
+      "kind": "RESTOCK",
       "sos": null,
       "approved": true,
       "http": 200,
@@ -341,7 +341,18 @@
       "minute_order": 14
     },
     {
-      "recommendation": 333,
+      "recommendation": 298,
+      "kind": "REALLOCATION",
+      "sos": null,
+      "approved": true,
+      "http": 200,
+      "priority": null,
+      "sent_to": [],
+      "flooded_target": false,
+      "minute_order": 15
+    },
+    {
+      "recommendation": 332,
       "kind": "SOS_RESPONSE",
       "sos": 10,
       "approved": true,
@@ -352,10 +363,10 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 15
+      "minute_order": 16
     },
     {
-      "recommendation": 353,
+      "recommendation": 352,
       "kind": "SOS_RESPONSE",
       "sos": 9,
       "approved": true,
@@ -365,10 +376,10 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 16
+      "minute_order": 17
     },
     {
-      "recommendation": 363,
+      "recommendation": 362,
       "kind": "SOS_RESPONSE",
       "sos": 1,
       "approved": true,
@@ -378,52 +389,100 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 17
+      "minute_order": 18
     }
   ],
   "alerts": [
     "Official response to your SOS #3. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Eastgate Hospital. 2 place(s) held at Town Hall, 6.23 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
     "Official response to your SOS #2. Boat Team 1 has been sent to you. An ambulance is coming from Riverside Hospital. A bed is reserved at Riverside Hospital. 1 place(s) held at Town Hall, 3.24 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #6. Boat Team 3 has been sent to you. 3 place(s) held at Town Hall, 4.67 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official change to your SOS #2. Do not go to Riverside Hospital, it is now in the flood zone. A bed is reserved at Eastgate Hospital instead.",
+    "Official response to your SOS #5. Boat Team 3 has been sent to you. 9 place(s) held at Sports Stadium, 6.09 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official change to your SOS #2. Do not go to Riverside Hospital, it is now in the danger zone. A bed is reserved at Eastgate Hospital instead.",
     "Official flood alert: severity is now HIGH. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.",
     "Official flood alert: severity is now CRITICAL. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.",
     "Official response to your SOS #8. Boat Team 1 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 4 place(s) held at College Campus, 3.97 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
     "Official flood alert: severity is now HIGH. Water level 2.6 m, affected radius 2.8 km. Do not travel to: Riverside Hospital, Riverbank School.",
     "Official response to your SOS #7. Boat Team 2 has been sent to you. An ambulance is coming from Eastgate Hospital. A bed is reserved at Hilltop Hospital.",
     "Official response to your SOS #11. Boat Team 3 has been sent to you. 2 place(s) held at Town Hall, 2.49 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
-    "Official response to your SOS #5. Boat Team 2 has been sent to you. 9 place(s) held at Sports Stadium, 6.09 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
+    "Official response to your SOS #6. Boat Team 2 has been sent to you. 3 place(s) held at Town Hall, 5.29 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
     "Official response to your SOS #10. Boat Team 2 has been sent to you. An ambulance is coming from Hilltop Hospital. A bed is reserved at Hilltop Hospital. 1 place(s) held at Sports Stadium, 7.3 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
     "Official response to your SOS #9. Boat Team 1 has been sent to you. 12 place(s) held at Sports Stadium, 5.55 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own.",
     "Official response to your SOS #1. Boat Team 1 has been sent to you. 4 place(s) held at Sports Stadium, 6.03 km away. Part of the route is flooded. Wait for the rescue boat, do not cross water on your own."
   ],
   "audit_for_live_sos": [
     {
-      "time": "2026-12-29T11:08:10.033652",
+      "time": "2026-12-30T11:32:04.941035",
       "user_id": 3,
       "action": "SOS_SUBMITTED",
       "details": "{\"sos_request_id\": 6, \"type\": \"TRAPPED\", \"severity\": \"HIGH\"}"
     },
     {
-      "time": "2026-12-29T11:08:10.119798",
+      "time": "2026-12-30T11:32:05.023129",
       "user_id": null,
       "action": "RECOMMENDATION_CREATED",
-      "details": "{\"recommendation_id\": 55, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+      "details": "{\"recommendation_id\": 57, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-29T11:08:10.151308",
+      "time": "2026-12-30T11:32:07.006237",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 72, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [57], \"reason\": \"The danger zone grows: 2.6 m of water, radius 2.8 km\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:11.886087",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 114, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [72], \"reason\": \"SOS 2 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:11.969523",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 149, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [114], \"reason\": \"Recommendation 124 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:12.117455",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 181, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [149], \"reason\": \"SOS 3 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:12.197149",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 213, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [181], \"reason\": \"Recommendation 186 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:12.267326",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 238, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [213], \"reason\": \"SOS 5 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:12.336498",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 263, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [238], \"reason\": \"Recommendation 253 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:12.511366",
+      "user_id": null,
+      "action": "RECOMMENDATION_REPLACED",
+      "details": "{\"recommendation_id\": 283, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [263], \"reason\": \"SOS 7 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
+    },
+    {
+      "time": "2026-12-30T11:32:12.564062",
       "user_id": 1,
       "action": "RECOMMENDATION_APPROVED",
-      "details": "{\"recommendation_id\": 55, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
+      "details": "{\"recommendation_id\": 283, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
     },
     {
-      "time": "2026-12-29T11:08:10.151724",
+      "time": "2026-12-30T11:32:12.564466",
       "user_id": 1,
       "action": "ALERT_ISSUED",
-      "details": "{\"alert_id\": 3, \"recommendation_id\": 55}"
+      "details": "{\"alert_id\": 11, \"recommendation_id\": 283}"
     },
     {
-      "time": "2026-12-29T11:08:17.581915",
+      "time": "2026-12-30T11:32:12.733007",
       "user_id": 1,
       "action": "SOS_RESOLVED",
       "details": "{\"sos_request_id\": 6}"

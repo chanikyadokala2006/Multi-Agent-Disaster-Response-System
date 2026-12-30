@@ -2,8 +2,8 @@ import json
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Path, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from app.services.realtime import hub
 
 router = APIRouter()
 Severity = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+RowId = Annotated[int, Path(ge=1, le=2**31 - 1)]  # larger numbers do not fit in the database
 Count = Annotated[int, Field(ge=0, le=10000)]
 
 
@@ -59,6 +60,14 @@ Citizen = role("CITIZEN")
 
 class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def no_null_characters(cls, value):
+        """PostgreSQL cannot store them."""
+        if isinstance(value, list):
+            return [cls.no_null_characters(v) for v in value]
+        return value.replace("\x00", "") if isinstance(value, str) else value
 
 
 class Place(Body):
@@ -239,7 +248,7 @@ class Capacity(Body):
 
 
 @router.put("/hospitals/{hospital_id}")
-def update_hospital(hospital_id: int, body: Capacity, db: Db, user: Medic):
+def update_hospital(hospital_id: RowId, body: Capacity, db: Db, user: Medic):
     with workflow.LOCK:
         hospital = found(db.get(Hospital, hospital_id, populate_existing=True), "Hospital")
         changes = body.model_dump(exclude_none=True)
@@ -263,7 +272,7 @@ class ShelterNumbers(Body):
 
 
 @router.put("/shelters/{shelter_id}")
-def update_shelter(shelter_id: int, body: ShelterNumbers, db: Db, user: Official):
+def update_shelter(shelter_id: RowId, body: ShelterNumbers, db: Db, user: Official):
     if body.occupancy > body.capacity:
         raise HTTPException(422, "People inside cannot be more than the capacity")
     with workflow.LOCK:
@@ -330,7 +339,7 @@ def create_disaster(body: NewDisaster, db: Db, user: Official):
 
 
 @router.patch("/disasters/{disaster_id}")
-def update_disaster(disaster_id: int, body: DisasterUpdate, db: Db, user: Official):
+def update_disaster(disaster_id: RowId, body: DisasterUpdate, db: Db, user: Official):
     changes = body.model_dump(exclude_none=True)
     with workflow.LOCK:
         disaster = found(db.get(Disaster, disaster_id, populate_existing=True), "Disaster")
@@ -353,7 +362,7 @@ class Growth(Body):
 
 
 @router.post("/disasters/{disaster_id}/what-if")
-def what_if(disaster_id: int, body: Growth, db: Db, _: Official):
+def what_if(disaster_id: RowId, body: Growth, db: Db, _: Official):
     """Shows what a bigger disaster would do. Nothing is saved."""
     return whatif.grow(db, disaster_id, body.model_dump(exclude_none=True))
 
@@ -379,7 +388,7 @@ def close_road(body: NewClosure, db: Db, user: Official):
 
 
 @router.post("/closures/{closure_id}/reopen")
-def reopen_road(closure_id: int, db: Db, user: Official):
+def reopen_road(closure_id: RowId, db: Db, user: Official):
     with workflow.LOCK:
         closure = found(db.get(RoadClosure, closure_id, populate_existing=True), "Road closure")
         if closure.status != "CLOSED":
@@ -398,7 +407,7 @@ def situation_report(db: Db, _: Official):
 
 
 @router.get("/alerts/{alert_id}/cap")
-def cap_file(alert_id: int, db: Db, _: Official):
+def cap_file(alert_id: RowId, db: Db, _: Official):
     return Response(cap.to_xml(db, alert_id), media_type="application/cap+xml", headers={
         "Content-Disposition": f'attachment; filename="alert-{alert_id}.cap.xml"'})
 
@@ -412,7 +421,7 @@ def supply_forecast(db: Db, _: role("GOVERNMENT", "MEDICAL")):
 
 
 @router.post("/supplies/orders/{order_id}/delivered")
-def delivered(order_id: int, db: Db, user: role("GOVERNMENT", "MEDICAL")):
+def delivered(order_id: RowId, db: Db, user: role("GOVERNMENT", "MEDICAL")):
     return workflow.as_dict(workflow.deliver(db, user, order_id))
 
 
@@ -443,7 +452,7 @@ def list_messages(db: Db, _: Official):
 
 
 @router.post("/messages/{message_id}/request", status_code=201)
-def message_to_request(message_id: int, body: NewSOS, db: Db, user: Official, tasks: BackgroundTasks):
+def message_to_request(message_id: RowId, body: NewSOS, db: Db, user: Official, tasks: BackgroundTasks):
     sos = messages.make_request(db, user, message_id, **body.model_dump())
     tasks.add_task(workflow.analyse, SessionLocal, f"SOS {sos.id} arrived from a public message")
     hub.publish("messages", workflow.GOV)
@@ -451,7 +460,7 @@ def message_to_request(message_id: int, body: NewSOS, db: Db, user: Official, ta
 
 
 @router.post("/messages/{message_id}/dismiss")
-def dismiss_message(message_id: int, db: Db, user: Official, to_news: bool = False):
+def dismiss_message(message_id: RowId, db: Db, user: Official, to_news: bool = False):
     """Not a request for help. It can go to the news agent, which checks its claims."""
     with workflow.LOCK:
         message = messages.take(db, message_id)
@@ -502,13 +511,13 @@ def recommendations(db: Db, _: Official, status: Literal["PENDING", "APPROVED", 
 
 
 @router.get("/recommendations/{rec_id}/agents")
-def agent_findings(rec_id: int, db: Db, _: Official):
+def agent_findings(rec_id: RowId, db: Db, _: Official):
     rows = db.scalars(select(Recommendation).where(Recommendation.parent_id == rec_id).order_by(Recommendation.id))
     return {r.agent_name: json.loads(r.content) for r in rows}
 
 
 @router.get("/recommendations/{rec_id}/options")
-def plan_options(rec_id: int, db: Db, _: Official):
+def plan_options(rec_id: RowId, db: Db, _: Official):
     return workflow.options(db, rec_id)
 
 
@@ -520,7 +529,7 @@ class PlanChange(Body):
 
 
 @router.post("/recommendations/{rec_id}/change")
-def change_plan(rec_id: int, body: PlanChange, db: Db, user: Official):
+def change_plan(rec_id: RowId, body: PlanChange, db: Db, user: Official):
     wanted = body.model_dump(exclude_none=True)
     if not wanted:
         raise HTTPException(422, "Choose at least one change")
@@ -534,14 +543,14 @@ class Decision(Body):
 
 
 @router.post("/recommendations/{rec_id}/decision")
-def decide(rec_id: int, body: Decision, db: Db, user: Official):
+def decide(rec_id: RowId, body: Decision, db: Db, user: Official):
     if not body.approve and not body.note:
         raise HTTPException(422, "Please give a reason for the rejection")
     return workflow.decide(db, user, rec_id, body.approve, body.note, body.accept_gaps)
 
 
 @router.post("/sos/{sos_id}/resolve")
-def resolve(sos_id: int, db: Db, user: Official):
+def resolve(sos_id: RowId, db: Db, user: Official):
     return workflow.as_dict(workflow.resolve_sos(db, user, sos_id))
 
 
@@ -567,7 +576,7 @@ class NewsVerdict(Body):
 
 
 @router.post("/news/{news_id}/verdict")
-def news_verdict(news_id: int, body: NewsVerdict, db: Db, user: Official):
+def news_verdict(news_id: RowId, body: NewsVerdict, db: Db, user: Official):
     news = found(db.get(NewsReport, news_id), "News report")
     news.verification_status = body.status
     workflow.audit(db, "NEWS_VERDICT", {"news_id": news_id, "status": body.status}, user)

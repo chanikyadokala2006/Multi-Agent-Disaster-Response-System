@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { request, useAction, useData } from '../api';
 import { agentSays, aiState, explain, people, recKey, recLevel, recSteps, recTitle, rivals, words } from '../logic';
 import type { AiStatus, Recommendation, Sos } from '../types';
+import PlanChange from './PlanChange';
 import { Badge, ErrorNote } from './ui';
 
 interface Props { rec: Recommendation; all: Recommendation[]; sos?: Sos; ai?: AiStatus; onDone: () => void }
@@ -32,6 +33,7 @@ export default function DecisionDetail({ rec, all, sos, ai, onDone }: Props) {
 
   const { gaps } = rec.content;
   const advice = rec.kind === 'SOS_RESPONSE' ? rec.content.ai : undefined;
+  const chosen = rec.kind === 'SOS_RESPONSE' ? rec.content.chosen_by_official : undefined;
   const others = rivals(rec, all);
   const decide = (approve: boolean) =>
     run(() => request(`/recommendations/${rec.id}/decision`, 'POST', { approve, note, accept_gaps: accept })).then(onDone);
@@ -43,14 +45,16 @@ export default function DecisionDetail({ rec, all, sos, ai, onDone }: Props) {
         <Badge value={recLevel(rec)} />
       </div>
       {sos && <p className="quote">{sos.note || 'No details given.'} <span className="dim">Reported as {words(sos.severity).toLowerCase()}.</span></p>}
-      {changed && <p className="note note-warn" role="status">The agents updated this plan. Check it again.</p>}
+      {changed && <p className="note note-warn" role="status">This plan has changed. Check it again.</p>}
 
       {advice && <p className="advice">{advice.summary}</p>}
       {advice && advice.refused.length > 0 && <p className="note note-warn">Part of this advice was stopped by the safety rules. {advice.refused.join('. ')}. Go by the list below.</p>}
-      {!advice && rec.kind === 'SOS_RESPONSE' && ai && <p className="dim">{aiState(ai, rec.sos_request_id!)}</p>}
+      {!advice && rec.kind === 'SOS_RESPONSE' && ai && !chosen?.length && <p className="dim">{aiState(ai, rec.sos_request_id!)}</p>}
 
       <h4>If you approve</h4>
       <ul className="steps">{recSteps(rec).map((s) => <li key={s}>{s}</li>)}</ul>
+      {!!chosen?.length && <p className="dim">Chosen by an official: {chosen.map((c) => (c === 'kit_from' ? 'supplies' : c)).join(', ')}. The agents filled in the rest.</p>}
+      {rec.kind === 'SOS_RESPONSE' && <PlanChange key={key} recId={rec.id} plan={rec.content} onDone={onDone} />}
       {others.length > 0 && <p className="dim">SOS {others.map((n) => `#${n}`).join(', ')} also {others.length === 1 ? 'needs' : 'need'} this team. The agents will plan again for {others.length === 1 ? 'it' : 'them'}.</p>}
       {gaps.length > 0 && (
         <div className="note note-warn">

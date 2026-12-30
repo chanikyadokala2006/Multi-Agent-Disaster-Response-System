@@ -32,6 +32,21 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   return data as T;
 }
 
+/** Save an answer of the server as a file. A plain link would not send the login token. */
+export async function download(path: string, name: string): Promise<void> {
+  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${loadSession()?.token ?? ''}` } });
+  if (!res.ok) throw new ApiError((await res.json().catch(() => ({}))).detail || `Download failed (${res.status})`, res.status);
+  saveFile(await res.blob(), name);
+}
+
+export function saveFile(content: Blob, name: string): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(content);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
 /** A number that grows each time the server says something changed. */
 export const Live = createContext(0);
 

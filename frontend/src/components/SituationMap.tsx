@@ -13,7 +13,8 @@ interface Props {
   onPick?: (p: Point) => void;
 }
 
-const COLORS = { hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#c2410c', me: '#7e22ce' };
+const ZONES: Record<string, string> = { FLOOD: '#0ea5e9', CYCLONE: '#14b8a6', EARTHQUAKE: '#a855f7', WILDFIRE: '#f97316' };
+const COLORS = { closure: '#b45309', hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#c2410c', me: '#7e22ce' };
 
 /** A lettered marker, so types can be told apart without colour. Text is set as text, never as HTML. */
 function marker(at: Point, letter: string, color: string, title: string, big = false) {
@@ -57,18 +58,19 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     const g = layer.current!;
     g.clearLayers();
     situation?.disasters.forEach((d) => L.circle([d.lat, d.lon], {
-      radius: d.radius_km * 1000, color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 0.22, interactive: false }).addTo(g));
+      radius: d.radius_km * 1000, color: ZONES[d.type], fillColor: ZONES[d.type], fillOpacity: 0.22, interactive: false }).addTo(g));
     routes.forEach((r) => {
       L.polyline(r.path, { color: '#0b0f16', weight: 9, opacity: 0.8 }).addTo(g);
       L.polyline(r.path, { color: '#fbbf24', weight: 4 }).bindTooltip(r.label).addTo(g);
     });
     situation?.hospitals.forEach((h) => marker([h.lat, h.lon], 'H', COLORS.hospital,
-      `${h.name}${h.flooded ? ' (flooded)' : ''}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
+      `${h.name}${h.flooded ? ' (in the danger zone)' : ''}: ${h.available_beds} beds, ${h.icu_capacity} ICU, ${h.ambulances} ambulances`).addTo(g));
     situation?.shelters.forEach((s) => marker([s.lat, s.lon], 'S', COLORS.shelter,
-      `${s.name}${s.flooded ? ' (flooded)' : ''}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
+      `${s.name}${s.flooded ? ' (in the danger zone)' : ''}: ${freePlaces(s)} of ${s.capacity} places free`).addTo(g));
     situation?.teams?.forEach((t) => marker([t.lat, t.lon], 'T', COLORS.team, `${t.name}: ${t.status.toLowerCase()}`).addTo(g));
     requests.forEach((r) => marker([r.lat, r.lon], '!', COLORS.sos, `SOS #${r.id}: ${r.emergency_type}, ${r.severity}`, r.id === selected).addTo(g));
-    if (picked) marker(picked, 'X', COLORS.me, 'Your chosen location').addTo(g);
+    situation?.closures?.forEach((c) => marker([c.lat, c.lon], '-', COLORS.closure, `Road closed: ${c.reason}`).addTo(g));
+    if (picked) marker(picked, 'X', COLORS.me, 'The place you chose').addTo(g);
   }, [situation, requests, routes, selected, picked]);
 
   return (
@@ -78,7 +80,8 @@ export default function SituationMap({ situation, requests = [], routes = [], se
         <b style={{ background: COLORS.hospital }}>H</b> Hospital <b style={{ background: COLORS.shelter }}>S</b> Shelter{' '}
         {situation?.teams && <><b style={{ background: COLORS.team }}>T</b> Rescue team </>}
         {requests.length > 0 && <><b style={{ background: COLORS.sos }}>!</b> SOS </>}
-        <span>Blue circle: flood zone. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
+        {!!situation?.closures?.length && <><b style={{ background: COLORS.closure }}>-</b> Closed road </>}
+        <span>Coloured circle: danger zone. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
       </p>
     </div>
   );

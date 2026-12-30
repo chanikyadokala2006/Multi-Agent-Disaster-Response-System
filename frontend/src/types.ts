@@ -5,27 +5,31 @@ export type Point = [number, number];
 export interface Session { token: string; name: string; role: Role }
 export interface Disaster {
   id: number; type: string; severity: Severity; lat: number; lon: number; status: string;
-  radius_km: number; water_level_m: number; simulated: boolean;
+  radius_km: number; water_level_m: number; magnitude: number; simulated: boolean;
 }
 export interface Hospital {
   id: number; name: string; lat: number; lon: number;
-  available_beds: number; icu_capacity: number; ambulances: number; medical_kits: number; flooded: boolean;
+  available_beds: number; icu_capacity: number; ambulances: number; medical_kits: number;
+  kits_per_day: number; fuel_per_day: number; counted_at: string | null; flooded: boolean; // flooded: inside any danger zone
 }
 export interface Shelter { id: number; name: string; lat: number; lon: number; capacity: number; occupancy: number; flooded: boolean }
 export interface Team { id: number; name: string; lat: number; lon: number; has_boat: boolean; status: string }
-export interface Situation { disasters: Disaster[]; hospitals: Hospital[]; shelters: Shelter[]; teams?: Team[] }
+export interface Situation { disasters: Disaster[]; hospitals: Hospital[]; shelters: Shelter[]; teams?: Team[]; closures: Closure[] }
+export interface Closure { id: number; lat: number; lon: number; radius_km: number; reason: string; created_at: string }
 export interface Sos {
   id: number; lat: number; lon: number; emergency_type: string; severity: Severity; status: string;
-  people: number; note: string; submitted_at: string;
+  people: number; note: string; submitted_at: string; directions?: { to: string; path: Point[] }[];
 }
-export interface Route { path: Point[]; distance_km: number; flooded_km: number }
+export interface Route { path: Point[]; distance_km: number; flooded_km: number; closed?: boolean }
+export type PlanPart = 'team' | 'hospital' | 'shelter' | 'kit_from';
+export type PlanOptions = Record<PlanPart, { id: number; name: string; distance_km: number; closed: boolean }[]>;
 interface Named { id: number; name: string }
 export interface Plan {
   priority: Severity; score: number; score_parts: Record<string, number>; needs_boat: boolean;
   team: (Named & { distance_km: number }) | null;
   hospital: (Named & { bed_field: string }) | null; ambulance_from: Named | null; hospital_route: Route | null;
   shelter: Named | null; shelter_people: number; shelter_route: Route | null; kit_from: Named | null;
-  shortages: string[]; gaps: string[]; ai?: AiAdvice;
+  shortages: string[]; gaps: string[]; ai?: AiAdvice; chosen_by_official?: PlanPart[];
 }
 export interface Assessment {
   score: number; score_parts: Record<string, number>; severity: Severity; current_severity: Severity;
@@ -39,6 +43,32 @@ export interface Redirect {
   score: number; gaps: string[]; shelter_people: number;
   from_hospital: Named | null; hospital: (Named & { bed_field: string }) | null; hospital_route: Route | null;
   from_shelter: Named | null; shelter: Named | null; shelter_route: Route | null;
+  road_closed?: { hospital: boolean; shelter: boolean };
+}
+export interface SupplyOrder { place: string; item: string; unit: string; amount: number; hours_left: number }
+export interface Restock { gaps: string[]; orders: SupplyOrder[] }
+export interface Supplies {
+  forecast: { place_type: string; place_id: number; place: string; item: string; unit: string; left: number; per_day: number; hours_left: number | null }[];
+  orders: { id: number; place: string; item: string; amount: number; created_at: string }[];
+}
+export interface PublicMessage {
+  id: number; channel: string; content: string; status: string; sos_request_id: number | null; created_at: string; replies: string[];
+  draft: {
+    asks_for_help: boolean; emergency_type: string; severity: Severity; people: number; place: { lat: number; lon: number; name: string } | null;
+    missing: string[]; same_as: number | null; place_words?: string; summary?: string; read_by?: string;
+  };
+}
+export interface WhatIf {
+  severity: [Severity, Severity]; hospitals_lost: { name: string; free_beds: number; free_icu_beds: number }[];
+  shelters_lost: { name: string; people: number }[]; people_to_move: number; safe_places_free: number; places_missing: number;
+  road_km_in_zone: [number, number]; road_km_total: number; plans_changed: number[]; new_gaps: { sos_request_id: number; gaps: string[] }[];
+  approved_to_move: number[]; next_at_risk: { name: string; km_from_edge: number }[];
+}
+export interface Report { made_at: string; sections: { title: string; lines: string[] }[] }
+export interface FieldOrder {
+  sos_request_id: number; lat: number; lon: number; emergency_type: string; severity: Severity; people: number; note: string; needs_boat: boolean;
+  team: string | null; ambulance_from: string | null; kit_from: string | null; hospital: { name: string; icu: boolean } | null;
+  shelter: string | null; shelter_people: number;
 }
 /** What the AI team said about a plan. Missing when there is no key, or when conditions changed since. */
 export interface AiAdvice {
@@ -59,11 +89,12 @@ export type Recommendation = RecBase & (
   | { kind: 'SOS_RESPONSE'; content: Plan }
   | { kind: 'REDIRECT'; content: Redirect }
   | { kind: 'DISASTER_ASSESSMENT'; content: Assessment }
-  | { kind: 'REALLOCATION'; content: Reallocation });
+  | { kind: 'REALLOCATION'; content: Reallocation }
+  | { kind: 'RESTOCK'; content: Restock });
 export interface Alert { id: number; message: string; issued_at: string; recipient_user_id: number | null }
 export interface News { id: number; source: string; content: string; verification_status: string; reasons: string; created_at: string; url: string | null }
 export interface AuditEntry { id: number; who: string; action: string; details: string; timestamp: string }
 export interface Simulation {
-  id: number; status: string; total_events: number;
+  id: number; status: string; scenario: string; total_events: number;
   events: { id: number; sim_minute: number; description: string }[];
 }

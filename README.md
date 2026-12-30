@@ -63,22 +63,38 @@ What happens with a key:
 
 - The rules make a plan at once. The AI agents then review it in the background, most urgent request first.
 - The coordinator agent reads the request and decides which specialists to ask. Each one picks its tools, such as listing teams or finding roads, chooses, and explains why.
-- A choice is used only if the rules find it safe: a free team that can reach the place, a dry hospital with a bed, a dry shelter with room. The AI can raise a priority but not lower it.
+- A choice is used only if the rules find it safe: a free team that can reach the place, a hospital with a bed and a shelter with room, both outside the danger zone. The AI can raise a priority but not lower it.
 - **Ask the agents** on the Decisions page answers questions such as "What should I decide first?"
 
 Groq's free plan allowed 100 calls a day for each model in December 2026. The app shares the work between three models. One full test flood makes about 100 calls, so expect two or three full runs a day. After that the rules take over until the limit resets. To use another service, see `.env.example`.
 
-The text of each request goes to the AI service. Names, exact locations, e-mail addresses and phone numbers are left out, but a name typed inside the message would be sent. Use invented requests only.
+The text of each request and public message goes to the AI service. Names, exact locations, e-mail addresses and phone numbers are left out, but a name typed inside the message would be sent. Use invented requests only.
 
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
-2. Government: open **Testing** and press **Start test flood**. This only creates events to respond to. Go back to **Decisions**.
+2. Government: open **Testing** and choose a disaster (flood, earthquake or wildfire) and press **Start test**. This only creates events to respond to. Go back to **Decisions**.
 3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
 4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
 5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
-6. Government: reject another plan. A reason is required and no alert is sent.
-7. Government: open **Audit trail** to see who did what.
+6. Government: open another plan and press **Change this plan** to pick a different team or shelter. Then reject one. A reason is required and no alert is sent.
+7. Government: open **Messages** and paste a line such as `5 people stuck on the roof near Town Hall, please help`. The triage agent drafts a request, and you check it.
+8. Government: open **Disasters and roads**, close a road, and use **What if it grows?**
+9. Government: open **Report** for the situation report, and **Audit trail** to see who did what.
+
+## What each page does
+
+| Page | What you can do |
+|---|---|
+| Decisions | Read the briefing, then approve, change or reject each plan. The most urgent is first |
+| Messages | Turn SMS, call notes and social media posts into requests, or send them to the news check. The app does not receive messages by itself, so paste them in |
+| Requests | See every SOS and mark finished ones as resolved, which frees the team |
+| Disasters and roads | Record a flood, cyclone, earthquake or wildfire, close and open roads, and see what a bigger disaster would do |
+| Shelters and supplies | Edit shelter numbers, and see when water, fuel and medical kits run out |
+| News and alerts | Check news claims, and download public alerts in the standard CAP format |
+| Report | A one-page situation report to print or save |
+| Medical dashboard | Approved orders for teams and hospitals, hospital numbers, supplies |
+| Citizen dashboard | Send an SOS, find a shelter, follow the request and the planned route |
 
 ## Run it with Docker
 
@@ -90,7 +106,7 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 
 | Service | How to use it | Source |
 |---|---|---|
-| Rain forecast | Government, **Disasters and shelters**, **Get the latest forecast** | Open-Meteo, no key needed |
+| Rain forecast | Government, **Disasters and roads**, **Get the latest forecast** | Open-Meteo, no key needed |
 | News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
 | Real roads | Already included. To update them, run `scripts/download_roads.py` with the Python in `backend/.venv`, then restart | OpenStreetMap, in `backend/data/roads.json` |
 
@@ -160,7 +176,9 @@ The flood test takes about a minute and writes `results/flood_test.md`. GitHub a
 | `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
 | `backend/app/services/external.py` | Weather and news services |
 | `backend/migrations` | Database changes, applied at startup |
-| `backend/app/services/scenario.py` | The flood scenario and starting data |
+| `backend/app/services/scenario.py` | The three test scenarios and starting data |
+| `backend/app/agents/triage.py`, `services/messages.py` | Reading public messages |
+| `backend/app/services/supplies.py`, `whatif.py`, `report.py`, `cap.py` | Supply forecast, what-if, situation report, alert files |
 | `backend/app/api/routes.py` | The API and role permissions |
 | `frontend/src` | The four dashboards |
 | `DESIGN_NOTES.md` | What is built, design guesses, and what is left |

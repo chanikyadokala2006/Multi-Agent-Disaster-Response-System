@@ -6,6 +6,7 @@ DESIGN GUESS: 15 litres of water for each person in a shelter each day, the usua
 from datetime import datetime, timezone
 
 WATER_PER_PERSON = 15
+UNITS = {"water": "litres of water", "fuel": "litres of fuel", "medical kits": "medical kits"}
 
 
 def _now() -> datetime:

@@ -167,18 +167,21 @@ def start(db: Session, official: User, seconds_per_step: float, kind: str = "FLO
         db.flush()
         workflow.audit(db, "SIMULATION_STARTED", {"run_id": run.id}, official)
         db.commit()
-    threading.Thread(target=_play, args=(run.id, official.id, seconds_per_step, SCENARIOS[kind]), daemon=True).start()
+    global _player
+    _player = threading.Thread(target=_play, args=(run.id, official.id, seconds_per_step, SCENARIOS[kind]), daemon=True)
+    _player.start()
     return run
 
 
 _stop = threading.Event()
+_player: threading.Thread | None = None
 
 
 def _play(run_id: int, official_id: int, delay: float, timeline: list) -> None:
     status = "FINISHED"
     try:
         for index, (minute, action, data) in enumerate(timeline):
-            if index and _stop.wait(delay):
+            if _stop.wait(delay if index else 0):
                 return
             with SessionLocal() as db:
                 text = _apply(db, run_id, official_id, action, data)
@@ -242,7 +245,10 @@ def _apply(db: Session, run_id: int, official_id: int, action: str, data: dict) 
 
 
 def stop_all() -> None:
+    """Called when the app stops. Waits a moment, so that an event is saved whole or not at all."""
     _stop.set()
+    if _player:
+        _player.join(5)
 
 
 def recover(db: Session) -> None:

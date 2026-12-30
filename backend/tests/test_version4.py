@@ -131,6 +131,7 @@ def test_a_choice_that_became_unsafe_is_dropped(client, gov, flood, send_sos, pl
     ("My father has chest pain, need an ambulance", "MEDICAL", "CRITICAL", 1),
     ("2 adults and three children need a shelter, water is entering our house", "EVACUATION", "HIGH", 5),
     ("Please send food and drinking water for 40 people", "SUPPLIES", "LOW", 40),
+    ("food for 10 people near Sports Stadium, please send", "SUPPLIES", "LOW", 10),
     ("No one is injured but we are trapped in a lift, 3 persons", "TRAPPED", "HIGH", 3)])
 def test_triage_reads_plain_messages(text, kind, severity, people):
     found = TriageAgent().process({**state(), "message": text})

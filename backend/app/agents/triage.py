@@ -16,7 +16,7 @@ TYPES = (  # the first match wins
     ("MEDICAL", r"injur|bleed|hurt|wound|unconscious|breath|heart|chest pain|pregnan|labou?r pain|ambulance|doctor|burns?\b|"
                 r"fracture|broken (?:leg|arm)|insulin|dialysis|seizure|sick|fever"),
     ("SUPPLIES", r"drinking water|(?:need|out of|no|send|short of) (?:some )?(?:food|water|medicine|milk|blankets|supplies)|hungry|thirsty|"
-                 r"baby (?:food|milk)|first aid|running out of"),
+                 r"\bfood\b|blankets|medicines?\b|first aid|running out of"),
     ("EVACUATION", r"evacuat|shelter|leave (?:our|the|my) (?:house|home)|water (?:is )?(?:entering|coming|rising)|rescue|homeless|"
                    r"fire (?:is )?(?:near|close|coming)|move us|pick us up"))
 CRITICAL = (r"unconscious|not breathing|can(?:'|no)?t breathe|cannot breathe|heart attack|chest pain|drowning|dying|severe(?:ly)? (?:bleed|injur|burn)|"
