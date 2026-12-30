@@ -5,6 +5,7 @@ the rules and may replace the plan. Without a key, or if the AI service fails, t
 """
 import json
 import logging
+import re
 import threading
 
 from sqlalchemy import func, select
@@ -82,6 +83,40 @@ def refused(choices: dict, plan: dict, state: dict) -> list[str]:
     return lines
 
 
+def in_words(plan: dict) -> str:
+    """The plan as the coordinator agent reads it before it writes its advice."""
+    parts = [f"send {plan['team']['name']}" if plan["team"] else "no team is free"]
+    if plan["ambulance_from"]:
+        parts.append(f"send an ambulance from {plan['ambulance_from']['name']}")
+    parts.append(f"reserve a bed at {plan['hospital']['name']}" if plan["hospital"] else "no hospital")
+    if plan["shelter"]:
+        parts.append(f"{plan['shelter_people']} people go to {plan['shelter']['name']}")
+    if plan["kit_from"]:
+        parts.append(f"send a medical kit from {plan['kit_from']['name']}")
+    return "; ".join(parts) + "."
+
+
+def disagreements(answers: dict, plan: dict) -> list[dict]:
+    """Help that the plan sends although an agent said it is not needed. The rules never let the AI take help away."""
+    lines = []
+    medical, evacuation = answers.get("MedicalAgent", {}), answers.get("EvacuationAgent", {})
+    if plan["hospital"] and medical.get("needs_hospital") is False:
+        lines.append({"about": "hospital", "text": "The AI medical agent thinks that no hospital is needed. The plan still includes one"
+                      + (" and an ambulance" if plan["ambulance_from"] else "") + ", because only you may take help away."})
+    if plan["shelter"] and evacuation.get("shelter_id") == 0:
+        lines.append({"about": "shelter", "text": "The AI evacuation agent chose no shelter. The plan still includes one, because only you may take help away."})
+    return lines
+
+
+NAME = re.compile(r"\b(?:[A-Z]\w+ )+(?:Team(?: \d+)?|Hospital|School|Hall|Campus|Stadium|Shelter)\b")
+
+
+def names_fit(text: str, plan: dict) -> bool:
+    """False if the text names a team or place that is not in the plan, such as an invented "Medical Team"."""
+    known = [plan[k]["name"] for k in ("team", "ambulance_from", "hospital", "shelter", "kit_from") if plan[k]]
+    return all(any(name in found for name in known) for found in NAME.findall(text))
+
+
 def _next_sos(db: Session) -> SOSRequest | None:
     waiting = [(json.loads(r.content), r.sos_request_id) for r in workflow.pending(db, kind="SOS_RESPONSE")]
     for plan, sos_id in sorted(waiting, key=lambda w: (-w[0]["score"], w[1])):
@@ -102,6 +137,8 @@ def review_sos() -> bool:
             return False
         sos_id, facts = sos.id, workflow.as_dict(sos)
         state = {**workflow.shared_state(db), "sos": facts, "waiting": _open(db, *workflow.OPEN_SOS)}
+    state["plan"] = lambda answers: in_words(workflow.coordinator.orchestrate(
+        "SOS_RESPONSE", {**state, "sos": {**facts, "ai": choices_of(answers)}}))
     _set("working", sos_id=sos_id)
     failure, result = "", {"agents": {}}
     try:
@@ -120,14 +157,16 @@ def review_sos() -> bool:
             plan = workflow.coordinator.orchestrate("SOS_RESPONSE", {**fresh, "sos": {**facts, "ai": choices}})
             review.content = json.dumps({
                 "choices": choices, "basis": workflow.basis(plan), "ai": {
-                    "service": settings.AI_NAME, "summary": result["summary"], "changed": differences(plain, plan),
+                    "service": settings.AI_NAME, "summary": result["summary"] if names_fit(result["summary"], plan) else "",
+                    "disagrees": disagreements(result["agents"], plan), "changed": differences(plain, plan),
                     "refused": refused(choices, plan, fresh),
                     "agents": {n: {k: a[k] for k in ("question", "tools", "reason")} for n, a in result["agents"].items()}}})
         db.add(review)
         workflow.audit(db, "AI_REVIEW_FAILED" if failure else "AI_REVIEW", {
             "sos_request_id": sos_id, "model": settings.AI_NAME,
             **({"error": failure} if failure else {"changed": json.loads(review.content)["ai"]["changed"],
-                                                   "refused": json.loads(review.content)["ai"]["refused"]})})
+                                                   "refused": json.loads(review.content)["ai"]["refused"],
+                                                   "disagrees": json.loads(review.content)["ai"]["disagrees"]})})
         db.flush()
         if sos.status in workflow.OPEN_SOS and not failure:
             workflow.plan_sos(db, sos, "The AI agents reviewed the plan")

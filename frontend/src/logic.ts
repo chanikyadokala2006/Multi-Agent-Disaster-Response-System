@@ -109,7 +109,7 @@ function shortages(items: string[]): string {
     const [place, what] = item.split(': ');
     byPlace.set(place, [...(byPlace.get(place) ?? []), what]);
   }
-  return byPlace.size ? `Running short. ${[...byPlace].map(([place, what]) => `${place}: ${what.join(', ')}`).join('. ')}.` : 'No shortages.';
+  return byPlace.size ? `Low stock. ${[...byPlace].map(([place, what]) => `${place}: ${what.join(', ')}`).join('. ')}.` : 'No shortages.';
 }
 
 /** Where a plan without AI reasons comes from, and whether AI reasons are on the way. */
@@ -128,12 +128,12 @@ export function agentSays(agent: string, f: Finding): string {
   if (f.failed) return 'Could not answer. Check this part by hand.';
   switch (agent) {
     case 'RescueAgent':
-      return `Urgency ${f.score} of 100. ${f.team ? `${f.team.name} is the nearest free ${f.needs_boat ? 'boat' : 'team'}, ${f.team.distance_km} km away.` : `No ${f.needs_boat ? 'boat' : 'team'} is free.`}`;
+      return `${f.level ? `${words(f.level)} urgency, ${f.score} points of 100` : `Urgency ${f.score} of 100`}. ${f.team ? `${f.team.name} is the best free ${f.needs_boat ? 'boat team' : 'team'}, ${f.team.distance_km} km away.` : `No ${f.needs_boat ? 'boat' : 'team'} is free.`}`;
     case 'MedicalAgent':
-      if (!f.required) return 'No hospital care needed.';
+      if (!f.required) return 'No hospital in this plan.';
       return f.hospital ? `${f.hospital.name} is the best safe hospital with a bed, ${f.route.distance_km} km by road.` : 'No safe hospital has a bed.';
     case 'EvacuationAgent':
-      if (!f.required) return 'No shelter needed.';
+      if (!f.required) return 'No shelter in this plan.';
       return f.shelter ? `${f.shelter.name} has room for ${people(f.people)}, ${f.route.distance_km} km by road, ${f.route.flooded_km} km of it in the danger zone.` : `No safe shelter has room for ${people(f.people)}.`;
     case 'ResourceAgent':
       return f.shortages ? shortages(f.shortages) : `Checked ${f.forecast.length} stocks and how fast they are used.`;

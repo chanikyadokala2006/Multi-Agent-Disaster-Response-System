@@ -1,6 +1,6 @@
 # Flood scenario test results
 
-Run 2026-12-30T14:34:38+00:00 UTC, commit 5a940a5, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
+Run 2026-12-30T14:44:46+00:00 UTC, commit 508e203, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
 
 The places, people and events are simulated. A script played the official's part.
 
@@ -13,7 +13,7 @@ The places, people and events are simulated. A script played the official's part
 | Every SOS got a human decision | Pass | {'DISPATCHED': 3, 'RESOLVED': 7, 'REJECTED': 1} |
 | Every alert has an approved recommendation and a named official | Pass | 12 alerts |
 | Rejected recommendations produced no alert | Pass | 1 rejected |
-| Every decision and alert is in the audit trail | Pass | 140 entries |
+| Every decision and alert is in the audit trail | Pass | 139 entries |
 | Nobody was sent to a flooded hospital or shelter | Pass |  |
 | A place that flooded after approval was replaced | Pass |  |
 | No open response still points to a place that flooded later | Pass | 1 redirects approved |
@@ -21,14 +21,14 @@ The places, people and events are simulated. A script played the official's part
 | A second decision on the same recommendation was refused | Pass | HTTP 409 |
 | The citizen had no alert before approval and one after | Pass |  |
 | The official's page received live updates | Pass | {'everything': 43, 'sos': 11, 'recommendations': 11} |
-| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3683, 'errors': 0, 'median_ms': 4.4, 'p95_ms': 21.9, 'max_ms': 140.5} |
+| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 3669, 'errors': 0, 'median_ms': 4.1, 'p95_ms': 24.9, 'max_ms': 141.6} |
 
 ## Timing
 
-- Reply to the citizen after sending an SOS: 5.3 ms (one request)
-- SOS saved to first recommendation: median 132.9 ms, longest 214.8 ms
-- Plans replaced because conditions changed: 61
-- Load test: 20 users, 20 s, 3683 read requests, 0 errors, median 4.4 ms, 95th percentile 21.9 ms, longest 140.5 ms
+- Reply to the citizen after sending an SOS: 6.6 ms (one request)
+- SOS saved to first recommendation: median 133.2 ms, longest 240.4 ms
+- Plans replaced because conditions changed: 60
+- Load test: 20 users, 20 s, 3669 read requests, 0 errors, median 4.1 ms, 95th percentile 24.9 ms, longest 141.6 ms
 
 The server and the test ran on the same machine, so network delay is not included. The agents are rule-based, so there is no language model delay either.
 
@@ -64,18 +64,19 @@ The server and the test ran on the same machine, so network delay is not include
 | 3 | SOS 6 | HIGH | Approved | Town Hall |
 | 4 | SOS 7 | CRITICAL | Approved | Riverside Hospital |
 | 5 | SOS 4 | LOW | Rejected |  |
-| 6 | SOS 7 |  | Approved | Hilltop Hospital |
-| 7 | disaster assessment |  | Approved |  |
-| 8 | reallocation |  | Approved |  |
-| 9 | SOS 8 | CRITICAL | Approved | Hilltop Hospital, College Campus |
-| 10 | reallocation |  | Approved |  |
-| 11 | SOS 11 | HIGH | Approved | Town Hall |
-| 12 | SOS 2 | HIGH | Approved | Eastgate Hospital, Town Hall |
-| 13 | restock |  | Approved |  |
-| 14 | SOS 5 | HIGH | Approved | College Campus |
-| 15 | SOS 10 | HIGH | Approved | Hilltop Hospital, Sports Stadium |
-| 16 | SOS 9 | MEDIUM | Approved | Sports Stadium |
-| 17 | SOS 1 | MEDIUM | Approved | Sports Stadium |
+| 6 | reallocation |  | Approved |  |
+| 7 | SOS 7 |  | Approved | Hilltop Hospital |
+| 8 | disaster assessment |  | Approved |  |
+| 9 | reallocation |  | Approved |  |
+| 10 | SOS 8 | CRITICAL | Approved | Hilltop Hospital, College Campus |
+| 11 | reallocation |  | Approved |  |
+| 12 | SOS 11 | HIGH | Approved | Town Hall |
+| 13 | SOS 2 | HIGH | Approved | Eastgate Hospital, Town Hall |
+| 14 | restock |  | Approved |  |
+| 15 | SOS 5 | HIGH | Approved | College Campus |
+| 16 | SOS 10 | HIGH | Approved | Hilltop Hospital, Sports Stadium |
+| 17 | SOS 9 | MEDIUM | Approved | Sports Stadium |
+| 18 | SOS 1 | MEDIUM | Approved | Sports Stadium |
 
 ## Alerts issued
 
@@ -96,8 +97,8 @@ The server and the test ran on the same machine, so network delay is not include
 
 | Time (UTC) | User | Action |
 |---|---|---|
-| 14:34:44.776 | 3 | SOS_SUBMITTED |
-| 14:34:44.909 | system | RECOMMENDATION_CREATED |
-| 14:34:44.936 | 1 | RECOMMENDATION_APPROVED |
-| 14:34:44.936 | 1 | ALERT_ISSUED |
-| 14:34:52.407 | 1 | SOS_RESOLVED |
+| 14:44:52.945 | 3 | SOS_SUBMITTED |
+| 14:44:53.077 | system | RECOMMENDATION_CREATED |
+| 14:44:53.103 | 1 | RECOMMENDATION_APPROVED |
+| 14:44:53.103 | 1 | ALERT_ISSUED |
+| 14:45:00.700 | 1 | SOS_RESOLVED |

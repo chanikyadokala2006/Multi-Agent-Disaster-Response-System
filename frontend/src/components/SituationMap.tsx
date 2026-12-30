@@ -82,6 +82,14 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     if (picked) marker(picked, 'X', COLORS.me, 'The place you chose').addTo(g);
   }, [situation, requests, routes, selected, picked]);
 
+  const chosen = requests.find((r) => r.id === selected);
+  const [lat, lon] = [chosen?.lat, chosen?.lon];
+  useEffect(() => { // bring the chosen request into view if it lies outside
+    const m = map.current;
+    if (!m || lat === undefined || lon === undefined || m.getBounds().pad(-0.05).contains([lat, lon])) return;
+    m.fitBounds(m.getBounds().extend([lat, lon]).pad(0.03));
+  }, [lat, lon]);
+
   return (
     <div>
       <div ref={box} className="map" aria-label="Situation map" />

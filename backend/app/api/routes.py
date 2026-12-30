@@ -524,8 +524,8 @@ def plan_options(rec_id: RowId, db: Db, _: Official):
 
 class PlanChange(Body):
     team: int | None = None
-    hospital: int | None = None
-    shelter: int | None = None
+    hospital: int | None = None  # 0 means no hospital and no ambulance
+    shelter: int | None = None   # 0 means no shelter
     kit_from: int | None = None
 
 

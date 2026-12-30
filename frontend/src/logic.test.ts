@@ -61,8 +61,8 @@ describe('decision list', () => {
 
 it('says what each agent found, including failures and gaps', () => {
   expect(agentSays('RescueAgent', { score: 90, needs_boat: true, team: null })).toBe('Urgency 90 of 100. No boat is free.');
-  expect(agentSays('MedicalAgent', { required: false })).toBe('No hospital care needed.');
-  expect(agentSays('ResourceAgent', { shortages: ['A: beds 0', 'A: ICU 1', 'B: beds 2'] })).toBe('Running short. A: beds 0, ICU 1. B: beds 2.');
+  expect(agentSays('MedicalAgent', { required: false })).toBe('No hospital in this plan.');
+  expect(agentSays('ResourceAgent', { shortages: ['A: beds 0', 'A: ICU 1', 'B: beds 2'] })).toBe('Low stock. A: beds 0, ICU 1. B: beds 2.');
   expect(agentSays('MedicalAgent', { failed: true })).toContain('by hand');
 });
 

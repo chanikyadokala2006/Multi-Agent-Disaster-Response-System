@@ -305,3 +305,23 @@ def test_public_alerts_export_as_cap(client, gov, flood, send_sos, plans, as_rol
     private = client.get("/api/alerts", headers=gov).json()[0]
     assert client.get(f"/api/alerts/{private['id']}/cap", headers=gov).status_code == 409
     assert client.get(f"/api/alerts/{alert['id']}/cap", headers=as_role("news")).status_code == 403
+
+
+def test_boats_are_kept_for_water_unless_they_are_much_nearer():
+    for road_lat, chosen in ((17.75, "Road"), (17.85, "Boat")):  # the boat is close by, the road team 2 or 13 km away
+        teams = [dict(id=1, name="Road", lat=road_lat, lon=83.272, has_boat=False, status="AVAILABLE"),
+                 dict(id=2, name="Boat", lat=17.734, lon=83.272, has_boat=True, status="AVAILABLE")]
+        assert RescueAgent().process(state(zones=[], teams=teams))["team"]["name"] == chosen
+
+
+def test_an_official_can_leave_out_the_shelter(client, gov, flood, send_sos, plans):
+    send_sos(emergency_type="EVACUATION", severity="LOW")
+    client.post(f"/api/recommendations/{plans()[0]['id']}/change", json={"shelter": 0}, headers=gov)
+    plan = plans()[0]["content"]
+    assert plan["shelter"] is None and plan["team"] and plan["chosen_by_official"] == ["no_shelter"]
+
+
+def test_a_patient_in_a_danger_zone_is_not_left_there(client, gov, flood, send_sos, plans):
+    send_sos(severity="LOW", people=1)
+    client.post(f"/api/recommendations/{plans()[0]['id']}/change", json={"hospital": 0}, headers=gov)
+    assert plans()[0]["content"]["shelter_people"] == 1

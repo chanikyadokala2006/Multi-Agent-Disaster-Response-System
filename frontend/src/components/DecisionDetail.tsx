@@ -44,16 +44,23 @@ export default function DecisionDetail({ rec, all, sos, ai, onDone }: Props) {
         <h3>{recTitle(rec, sos)}</h3>
         <Badge value={recLevel(rec)} />
       </div>
-      {sos && <p className="quote">{sos.note || 'No details given.'} <span className="dim">Reported as {words(sos.severity).toLowerCase()}.</span></p>}
+      {sos && <p className="quote">{sos.note ? `The request says: ${sos.note}` : 'The request has no details.'} <span className="dim">The sender called it {words(sos.severity).toLowerCase()}.</span></p>}
       {changed && <p className="note note-warn" role="status">This plan has changed. Check it again.</p>}
 
-      {advice && <p className="advice">{advice.summary}</p>}
+      {advice?.summary && <p className="advice"><strong>AI advice:</strong> {advice.summary}</p>}
       {advice && advice.refused.length > 0 && <p className="note note-warn">Part of this advice was stopped by the safety rules. {advice.refused.join('. ')}. Go by the list below.</p>}
       {!advice && rec.kind === 'SOS_RESPONSE' && ai && !chosen?.length && <p className="dim">{aiState(ai, rec.sos_request_id!)}</p>}
 
-      <h4>If you approve</h4>
+      <h4>What happens if you approve</h4>
       <ul className="steps">{recSteps(rec).map((s) => <li key={s}>{s}</li>)}</ul>
-      {!!chosen?.length && <p className="dim">Chosen by an official: {chosen.map((c) => (c === 'kit_from' ? 'supplies' : c)).join(', ')}. The agents filled in the rest.</p>}
+      {advice?.disagrees?.map((d) => (
+        <div key={d.about} className="note note-warn">
+          <p>{d.text}</p>
+          <button className="btn-secondary small" disabled={busy} onClick={() => run(() => request(`/recommendations/${rec.id}/change`, 'POST', { [d.about]: 0 })).then(onDone)}>
+            {d.about === 'shelter' ? 'Leave out the shelter' : 'Leave out the hospital and ambulance'}</button>
+        </div>
+      ))}
+      {!!chosen?.length && <p className="dim">Chosen by an official: {chosen.map((c) => (c === 'kit_from' ? 'supplies' : words(c).toLowerCase())).join(', ')}. The agents filled in the rest.</p>}
       {rec.kind === 'SOS_RESPONSE' && <PlanChange key={key} recId={rec.id} plan={rec.content} onDone={onDone} />}
       {others.length > 0 && <p className="dim">SOS {others.map((n) => `#${n}`).join(', ')} also {others.length === 1 ? 'needs' : 'need'} this team. The agents will plan again for {others.length === 1 ? 'it' : 'them'}.</p>}
       {gaps.length > 0 && (
@@ -72,11 +79,11 @@ export default function DecisionDetail({ rec, all, sos, ai, onDone }: Props) {
       </div>
       <ErrorNote text={error} />
 
-      <h4>What the agents found</h4>
+      <h4>Why the agents suggest this</h4>
       <div className="agents">
         {findings && Object.entries(findings).map(([agent, finding]) => (
           <details key={agent}>
-            <summary><strong>{agent.replace('Agent', '')}</strong><span>{advice?.agents[agent]?.reason ?? agentSays(agent, finding)}</span></summary>
+            <summary><strong>{agent.replace('Agent', '')}</strong><span>{advice?.agents[agent] ? `AI: ${advice.agents[agent].reason}` : agentSays(agent, finding)}</span></summary>
             <dl>
               {advice?.agents[agent] && <>
                 <div><dt>Was asked</dt><dd>{advice.agents[agent].question}</dd></div>
@@ -90,9 +97,9 @@ export default function DecisionDetail({ rec, all, sos, ai, onDone }: Props) {
       </div>
       {advice && (
         <div className="dim">
-          {advice.changed.length > 0 && <p>The AI agents changed the rules' plan. {advice.changed.join('. ')}.</p>}
-          {advice.changed.length === 0 && <p>The AI agents agree with the rules' plan.</p>}
-          <p>Written by AI agents using {advice.service}. They can be wrong.</p>
+          {advice.changed.length > 0 && <p>The AI agents changed the first plan. {advice.changed.join('. ')}.</p>}
+          {advice.changed.length + advice.refused.length === 0 && advice.disagrees?.length === 0 && <p>The AI agents found nothing to change in this plan.</p>}
+          <p>Lines that start with "AI" were written by {advice.service} and can be wrong. The other lines come from fixed rules.</p>
         </div>
       )}
       {sos && <p className="dim">{people(sos.people)} at {sos.lat.toFixed(4)}, {sos.lon.toFixed(4)}</p>}

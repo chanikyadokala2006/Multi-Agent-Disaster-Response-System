@@ -18,6 +18,7 @@ SEVERITY_POINTS = {"LOW": 10, "MEDIUM": 30, "HIGH": 50, "CRITICAL": 70}
 TYPE_POINTS = {"SUPPLIES": 0, "EVACUATION": 5, "MEDICAL": 15, "TRAPPED": 15}
 FLOOD_POINTS = 10
 GROUP_POINTS = 5            # groups of five or more
+SPARE_BOAT_KM = 5          # on dry land, a boat team goes only if it is this much nearer than a road team
 RESTOCK_HOURS, RESTOCK_DAYS = 24, 3  # ask for more when a stock lasts under a day, and order enough for three
 LOW_BEDS, LOW_KITS, LOW_AMBULANCES = 3, 5, 1
 NEWS_LEVEL_TOLERANCE_M = 0.75
@@ -34,7 +35,16 @@ def pos(row: dict) -> tuple:
     return (row["lat"], row["lon"])
 
 
+def treated_on_site(sos: dict) -> bool:
+    """Only an official can leave out the hospital. The AI team can suggest it but not do it."""
+    return bool(sos.get("ai", {}).get("no_hospital"))
+
+
 def needs_hospital(sos: dict) -> bool:
+    return not treated_on_site(sos) and _medical_need(sos)
+
+
+def _medical_need(sos: dict) -> bool:
     return sos["emergency_type"] == "MEDICAL" or (
         sos["severity"] == "CRITICAL" and sos["emergency_type"] != "SUPPLIES") or bool(
         sos.get("ai", {}).get("needs_hospital"))
@@ -63,7 +73,7 @@ class Agent(ABC):
 
 
 class RescueAgent(Agent):
-    """Scores urgency and picks the nearest suitable team."""
+    """Scores urgency and picks the nearest suitable team, keeping boats free for water."""
     name = "RescueAgent"
 
     @staticmethod
@@ -84,7 +94,8 @@ class RescueAgent(Agent):
         if raised > 0:  # the AI team may raise a priority, never lower it
             parts["raised by the AI agents"] = raised
         score = min(100, sum(parts.values()))
-        team = choose(self.suitable(state), ai.get("team_id"), lambda t: km(pos(sos), pos(t)))
+        team = choose(self.suitable(state), ai.get("team_id"),
+                      lambda t: km(pos(sos), pos(t)) + (SPARE_BOAT_KM if t["has_boat"] and not boat else 0))
         return {"score": score, "level": level_for(score), "score_parts": parts, "needs_boat": boat,
                 "team": team and {"id": team["id"], "name": team["name"], "has_boat": team["has_boat"],
                                   "distance_km": round(km(pos(sos), pos(team)), 2)},
@@ -142,8 +153,9 @@ class EvacuationAgent(Agent):
 
     def process(self, state):
         sos = state["sos"]
-        people = 0 if sos["emergency_type"] == "SUPPLIES" else sos["people"] - needs_hospital(sos)
-        if people <= 0:
+        stays = treated_on_site(sos) and not in_flood(pos(sos), state["zones"])  # nobody stays in a danger zone
+        people = 0 if sos["emergency_type"] == "SUPPLIES" else sos["people"] - (needs_hospital(sos) or stays)
+        if people <= 0 or sos.get("ai", {}).get("no_shelter"):  # no_shelter: left out by an official
             return {"required": False, "people": 0, "gaps": []}
         shelter = choose(self.suitable(state, people), sos.get("ai", {}).get("shelter_id"), lambda s: way(state, s)["cost"])
         path = way(state, shelter) if shelter else None
@@ -188,7 +200,7 @@ class ResourceAgent(Agent):
                  "amount": ceil(f["per_day"] * RESTOCK_DAYS / f["pack"]) * f["pack"]}
                 for f in result["forecast"] if f["hours_left"] is not None and f["hours_left"] < RESTOCK_HOURS
                 and (f["place_type"], f["place_id"], f["item"]) not in on_the_way]
-        elif sos["emergency_type"] == "SUPPLIES":
+        elif sos["emergency_type"] == "SUPPLIES" or treated_on_site(sos):
             source = choose(self.suitable(state), sos.get("ai", {}).get("kit_from_id"),
                             lambda h: km(pos(sos), pos(h)))
             result["kit_from"] = source and {"id": source["id"], "name": source["name"]}

@@ -73,3 +73,13 @@ it('lets the official pick another team, but only after looking at what is free'
   const post = send.mock.calls.find(([, o]) => o.method === 'POST')!;
   expect([post[0], JSON.parse(post[1].body)]).toEqual(['/api/recommendations/9/change', { team: 2 }]);
 });
+
+it('never says that the AI agrees when it does not, and offers to leave the hospital out', async () => {
+  const plan = rec([]);
+  if (plan.kind !== 'SOS_RESPONSE') throw new Error('wrong kind');
+  plan.content.ai = { service: 'Groq', summary: '', changed: [], refused: [], agents: {}, disagrees: [{ about: 'hospital', text: 'The AI medical agent thinks that no hospital is needed.' }] };
+  render(<DecisionDetail rec={plan} all={[]} onDone={() => {}} />);
+  expect(screen.queryByText(/nothing to change/)).toBeNull();
+  fireEvent.click(button('Leave out the hospital and ambulance'));
+  await waitFor(() => expect(send.mock.calls.some(([url, o]) => url.endsWith('/9/change') && o.body === '{"hospital":0}')).toBe(true));
+});

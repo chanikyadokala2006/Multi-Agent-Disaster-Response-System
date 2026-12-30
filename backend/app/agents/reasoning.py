@@ -156,11 +156,14 @@ class ReasoningTeam:
                                      for name in SPECIALISTS}, tuple(SPECIALISTS)))
         if asked:
             tools.append(Tool("finish", "Give the official your advice.", None, {
-                "summary": {**TEXT, "description": "What to do and why, in at most three short sentences. Name the team and places."}}))
+                "summary": {**TEXT, "description": "What to do and why, in at most three short sentences. Use the exact names from the plan."}}))
         task = describe(data["sos"], data["zones"])
         if asked:
             task += "\nWhat the specialists said:\n" + "\n".join(
                 f"- {name}: {self._in_words(a, data)} {a['reason']}" for name, a in answers.items())
+            task += ("\nWith these answers, the safety rules make this plan: " + data["plan"](answers)
+                     + "\nWrite your advice about this plan. Name only the team and places in it. If a specialist "
+                       "disagrees with a part of it, say so." if "plan" in data else "")
             task += "\nIf their answers conflict or miss something, ask again. Otherwise finish."
         else:
             task += "\nDecide which specialists are needed for this request and ask each a specific question."

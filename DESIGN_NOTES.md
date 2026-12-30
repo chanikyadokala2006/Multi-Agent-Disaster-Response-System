@@ -50,7 +50,7 @@
 9. **Places that flood after approval.** The agents recommend a new hospital or shelter, and the official approves the change. The new route starts from the original SOS location, because the app does not track people on the move.
 10. **Old data.** After 30 days, finished requests lose their note and exact location. The period is a guess; NFR-12 asks for a policy but gives no number. Requests still marked dispatched are kept.
 11. **Wrong passwords.** Five wrong tries block that account from that address for five minutes.
-12. **Danger zones.** Every disaster is a circle. Places inside it are not used, and roads inside it cost six times their length. Only water needs a boat.
+12. **Danger zones.** Every disaster is a circle. Places inside it are not used, and roads inside it cost six times their length. Only water needs a boat. On dry land a boat team goes only if it is at least 5 km nearer than a road team.
 13. **Water use.** Each person in a shelter uses 15 litres a day, the usual humanitarian minimum. Fuel and kit use are entered by the hospital. All starting stocks are invented.
 14. **Requests made from messages** belong to a "Public messages" account that nobody can log in to. The official answer is shown on the Messages page to send back by hand.
 15. **Tests and real requests.** A test scenario refuses to start while a real request is open, because it would close it.
@@ -67,9 +67,10 @@
 1. **Coordinator.** Reads the request and chooses which specialists to ask, with a question for each. After their answers it can ask one more round, then it writes the advice.
 2. **Specialists.** Rescue, medical, evacuation and supplies work in parallel in LangGraph. Each one chooses its tools and gives a choice with a reason. The tools can only read.
 3. **Safety rules.** A choice is used only if it is on the rules' list of safe options. Refused choices are shown to the official.
-4. **Official.** If the AI team changes a plan, the old one can no longer be approved.
-5. **Untrusted text.** Messages from the public are marked as information, not instructions. Even if a message fooled an agent, the agent could only pick from safe options or raise a priority.
-6. **Limits.** Each request gets at most three reviews, so changing conditions cannot use up the free plan.
+4. **Disagreement.** The AI may suggest less help, for example no hospital, but it cannot take help away. The page shows the difference, and the official can leave out the hospital or shelter with one button. The team then gets a medical kit to treat the person on the spot.
+5. **Official.** If the AI team changes a plan, the old one can no longer be approved.
+6. **Untrusted text.** Messages from the public are marked as information, not instructions. Even if a message fooled an agent, the agent could only pick from safe options or raise a priority.
+7. **Limits.** Each request gets at most three reviews, so changing conditions cannot use up the free plan.
 
 ## How the screen helps the official decide
 

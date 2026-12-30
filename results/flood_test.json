@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-30T14:34:38+00:00",
-  "commit": "5a940a5",
+  "started_utc": "2026-12-30T14:44:46+00:00",
+  "commit": "508e203",
   "database": "sqlite",
   "python": "3.13.18",
   "roads": "OpenStreetMap",
@@ -34,7 +34,7 @@
     {
       "check": "Every decision and alert is in the audit trail",
       "passed": true,
-      "detail": "140 entries"
+      "detail": "139 entries"
     },
     {
       "check": "Nobody was sent to a flooded hospital or shelter",
@@ -74,23 +74,23 @@
     {
       "check": "95% of ordinary requests finished in under 2 seconds",
       "passed": true,
-      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3683, 'errors': 0, 'median_ms': 4.4, 'p95_ms': 21.9, 'max_ms': 140.5}"
+      "detail": "{'clients': 20, 'seconds': 20, 'requests': 3669, 'errors': 0, 'median_ms': 4.1, 'p95_ms': 24.9, 'max_ms': 141.6}"
     }
   ],
-  "sos_reply_ms": 5.3,
+  "sos_reply_ms": 6.6,
   "sos_to_recommendation_ms": {
-    "median": 132.9,
-    "max": 214.8
+    "median": 133.2,
+    "max": 240.4
   },
-  "sos_plans_replaced_by_replanning": 61,
+  "sos_plans_replaced_by_replanning": 60,
   "load_test": {
     "clients": 20,
     "seconds": 20,
-    "requests": 3683,
+    "requests": 3669,
     "errors": 0,
-    "median_ms": 4.4,
-    "p95_ms": 21.9,
-    "max_ms": 140.5
+    "median_ms": 4.1,
+    "p95_ms": 24.9,
+    "max_ms": 141.6
   },
   "timeline": [
     {
@@ -209,7 +209,7 @@
       "minute_order": 3
     },
     {
-      "recommendation": 72,
+      "recommendation": 67,
       "kind": "SOS_RESPONSE",
       "sos": 7,
       "approved": true,
@@ -222,7 +222,7 @@
       "minute_order": 4
     },
     {
-      "recommendation": 62,
+      "recommendation": 20,
       "kind": "SOS_RESPONSE",
       "sos": 4,
       "approved": false,
@@ -233,7 +233,18 @@
       "minute_order": 5
     },
     {
-      "recommendation": 104,
+      "recommendation": 3,
+      "kind": "REALLOCATION",
+      "sos": null,
+      "approved": true,
+      "http": 409,
+      "priority": null,
+      "sent_to": [],
+      "flooded_target": false,
+      "minute_order": 6
+    },
+    {
+      "recommendation": 99,
       "kind": "REDIRECT",
       "sos": 7,
       "approved": true,
@@ -243,22 +254,11 @@
         "Hilltop Hospital"
       ],
       "flooded_target": false,
-      "minute_order": 6
-    },
-    {
-      "recommendation": 107,
-      "kind": "DISASTER_ASSESSMENT",
-      "sos": null,
-      "approved": true,
-      "http": 200,
-      "priority": null,
-      "sent_to": [],
-      "flooded_target": false,
       "minute_order": 7
     },
     {
-      "recommendation": 109,
-      "kind": "REALLOCATION",
+      "recommendation": 102,
+      "kind": "DISASTER_ASSESSMENT",
       "sos": null,
       "approved": true,
       "http": 200,
@@ -268,7 +268,18 @@
       "minute_order": 8
     },
     {
-      "recommendation": 146,
+      "recommendation": 104,
+      "kind": "REALLOCATION",
+      "sos": null,
+      "approved": true,
+      "http": 200,
+      "priority": null,
+      "sent_to": [],
+      "flooded_target": false,
+      "minute_order": 9
+    },
+    {
+      "recommendation": 141,
       "kind": "SOS_RESPONSE",
       "sos": 8,
       "approved": true,
@@ -279,10 +290,10 @@
         "College Campus"
       ],
       "flooded_target": false,
-      "minute_order": 9
+      "minute_order": 10
     },
     {
-      "recommendation": 196,
+      "recommendation": 191,
       "kind": "REALLOCATION",
       "sos": null,
       "approved": true,
@@ -290,10 +301,10 @@
       "priority": null,
       "sent_to": [],
       "flooded_target": false,
-      "minute_order": 10
+      "minute_order": 11
     },
     {
-      "recommendation": 223,
+      "recommendation": 218,
       "kind": "SOS_RESPONSE",
       "sos": 11,
       "approved": true,
@@ -303,10 +314,10 @@
         "Town Hall"
       ],
       "flooded_target": false,
-      "minute_order": 11
+      "minute_order": 12
     },
     {
-      "recommendation": 258,
+      "recommendation": 253,
       "kind": "SOS_RESPONSE",
       "sos": 2,
       "approved": true,
@@ -317,10 +328,10 @@
         "Town Hall"
       ],
       "flooded_target": false,
-      "minute_order": 12
+      "minute_order": 13
     },
     {
-      "recommendation": 298,
+      "recommendation": 293,
       "kind": "RESTOCK",
       "sos": null,
       "approved": true,
@@ -328,10 +339,10 @@
       "priority": null,
       "sent_to": [],
       "flooded_target": false,
-      "minute_order": 13
+      "minute_order": 14
     },
     {
-      "recommendation": 305,
+      "recommendation": 300,
       "kind": "SOS_RESPONSE",
       "sos": 5,
       "approved": true,
@@ -341,10 +352,10 @@
         "College Campus"
       ],
       "flooded_target": false,
-      "minute_order": 14
+      "minute_order": 15
     },
     {
-      "recommendation": 345,
+      "recommendation": 340,
       "kind": "SOS_RESPONSE",
       "sos": 10,
       "approved": true,
@@ -355,10 +366,10 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 15
+      "minute_order": 16
     },
     {
-      "recommendation": 365,
+      "recommendation": 360,
       "kind": "SOS_RESPONSE",
       "sos": 9,
       "approved": true,
@@ -368,10 +379,10 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 16
+      "minute_order": 17
     },
     {
-      "recommendation": 375,
+      "recommendation": 370,
       "kind": "SOS_RESPONSE",
       "sos": 1,
       "approved": true,
@@ -381,7 +392,7 @@
         "Sports Stadium"
       ],
       "flooded_target": false,
-      "minute_order": 17
+      "minute_order": 18
     }
   ],
   "alerts": [
@@ -400,31 +411,31 @@
   ],
   "audit_for_live_sos": [
     {
-      "time": "2026-12-30T14:34:44.776023",
+      "time": "2026-12-30T14:44:52.945243",
       "user_id": 3,
       "action": "SOS_SUBMITTED",
       "details": "{\"sos_request_id\": 6, \"type\": \"TRAPPED\", \"severity\": \"HIGH\"}"
     },
     {
-      "time": "2026-12-30T14:34:44.909156",
+      "time": "2026-12-30T14:44:53.077335",
       "user_id": null,
       "action": "RECOMMENDATION_CREATED",
       "details": "{\"recommendation_id\": 47, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2026-12-30T14:34:44.936079",
+      "time": "2026-12-30T14:44:53.103449",
       "user_id": 1,
       "action": "RECOMMENDATION_APPROVED",
       "details": "{\"recommendation_id\": 47, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
     },
     {
-      "time": "2026-12-30T14:34:44.936433",
+      "time": "2026-12-30T14:44:53.103898",
       "user_id": 1,
       "action": "ALERT_ISSUED",
       "details": "{\"alert_id\": 2, \"recommendation_id\": 47}"
     },
     {
-      "time": "2026-12-30T14:34:52.407109",
+      "time": "2026-12-30T14:45:00.700629",
       "user_id": 1,
       "action": "SOS_RESOLVED",
       "details": "{\"sos_request_id\": 6}"

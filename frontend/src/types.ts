@@ -29,7 +29,7 @@ export interface Plan {
   team: (Named & { distance_km: number }) | null;
   hospital: (Named & { bed_field: string }) | null; ambulance_from: Named | null; hospital_route: Route | null;
   shelter: Named | null; shelter_people: number; shelter_route: Route | null; kit_from: Named | null;
-  shortages: string[]; gaps: string[]; ai?: AiAdvice; chosen_by_official?: PlanPart[];
+  shortages: string[]; gaps: string[]; ai?: AiAdvice; chosen_by_official?: (PlanPart | 'no_hospital' | 'no_shelter')[];
 }
 export interface Assessment {
   score: number; score_parts: Record<string, number>; severity: Severity; current_severity: Severity;
@@ -72,7 +72,7 @@ export interface FieldOrder {
 }
 /** What the AI team said about a plan. Missing when there is no key, or when conditions changed since. */
 export interface AiAdvice {
-  service: string; summary: string; changed: string[]; refused: string[];
+  service: string; summary: string; changed: string[]; refused: string[]; disagrees?: { about: 'hospital' | 'shelter'; text: string }[]; // missing in advice from before version 4
   agents: Record<string, { question: string; tools: string[]; reason: string }>;
 }
 export interface AiStatus {

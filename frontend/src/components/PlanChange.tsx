@@ -19,17 +19,19 @@ export default function PlanChange({ recId, plan, onDone }: { recId: number; pla
   return (
     <div className="rec" role="group" aria-label="Change this plan">
       <div className="fields fields-wide">
-        {PARTS.filter((part) => options[part].length > 0).map((part) => (
+        {PARTS.filter((part) => options[part].length > 0 || plan[part]).map((part) => (
           <label key={part}>{LABELS[part]}
             <select value={picks[part] ?? plan[part]?.id ?? ''} onChange={(e) => setPicks({ ...picks, [part]: Number(e.target.value) })}>
               {!plan[part] && <option value="" disabled>None</option>}
+              {plan[part] && part === 'hospital' && <option value={0}>No hospital and no ambulance</option>}
+              {plan[part] && part === 'shelter' && <option value={0}>No shelter</option>}
               {plan[part] && !options[part].some((o) => o.id === plan[part]!.id) && <option value={plan[part]!.id}>{plan[part]!.name}</option>}
               {options[part].map((o) => <option key={o.id} value={o.id}>{o.name}, {o.distance_km} km{o.closed ? ', road closed' : ''}</option>)}
             </select>
           </label>
         ))}
       </div>
-      {PARTS.every((part) => options[part].length === 0) && <p>Nothing else is free and safe right now.</p>}
+      {PARTS.every((part) => options[part].length === 0 && !plan[part]) && <p>Nothing else is free and safe right now.</p>}
       <p className="dim">Only free, safe places with enough room are listed. Nothing is sent until you approve the plan.</p>
       <ErrorNote text={error} />
       <div className="row">

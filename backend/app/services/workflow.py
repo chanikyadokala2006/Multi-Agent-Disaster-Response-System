@@ -158,8 +158,8 @@ def options(db: Session, rec_id: int) -> dict:
         "team": sorted(({"id": t["id"], "name": t["name"], "distance_km": round(km(pos(state["sos"]), pos(t)), 2), "closed": False}
                         for t in RescueAgent.suitable(state)), key=lambda t: t["distance_km"]),
         "hospital": [] if supplies_only else by_road(MedicalAgent.suitable(state, bed)),
-        "shelter": by_road(EvacuationAgent.suitable(state, plan["shelter_people"])) if plan["shelter_people"] else [],
-        "kit_from": by_road(ResourceAgent.suitable(state)) if supplies_only else []}
+        "shelter": by_road(EvacuationAgent.suitable(state, plan["shelter_people"] or sos.people)) if sos.emergency_type != "SUPPLIES" else [],
+        "kit_from": by_road(ResourceAgent.suitable(state)) if plan["kit_from"] or supplies_only else []}
 
 
 def change_plan(db: Session, official: User, rec_id: int, wanted: dict[str, int]) -> dict:
@@ -169,11 +169,16 @@ def change_plan(db: Session, official: User, rec_id: int, wanted: dict[str, int]
         allowed = options(db, rec_id)
         choices = json.loads(sos.official_choices)
         for part, row_id in wanted.items():
+            if part in ("hospital", "shelter"):
+                for old in (f"{part}_id", f"needs_{part}", f"no_{part}"):
+                    choices.pop(old, None)
+                if row_id == 0:  # left out: without a hospital, the team treats the person where they are
+                    choices[f"no_{part}"] = True
+                    continue
+                choices[f"needs_{part}"] = True
             if row_id not in [row["id"] for row in allowed[part]]:
                 raise Conflict("That choice is not free, not safe or too small now. Please look at the options again.")
             choices[CHOICES[part]] = row_id
-        if "hospital" in wanted:
-            choices["needs_hospital"] = True
         sos.official_choices = json.dumps(choices)
         audit(db, "PLAN_CHANGED", {"recommendation_id": rec_id, "sos_request_id": sos.id, "chosen": wanted,
                                    "instead_of": {part: plan[part] and plan[part]["id"] for part in wanted}}, official)
@@ -193,6 +198,7 @@ def plan_sos(db: Session, sos: SOSRequest, reason: str, state: dict | None = Non
         plan["ai"] = review["ai"]
     plan["chosen_by_official"] = [part for part, field in CHOICES.items()
                                   if plan[part] and plan[part]["id"] == json.loads(sos.official_choices).get(field)]
+    plan["chosen_by_official"] += [k for k in ("no_hospital", "no_shelter") if json.loads(sos.official_choices).get(k)]
     # What the agents saw, so a decision can be traced later (NFR-09)
     plan["inputs"] = {
         "sos": {k: getattr(sos, k) for k in ("id", "lat", "lon", "emergency_type", "severity", "people")},
