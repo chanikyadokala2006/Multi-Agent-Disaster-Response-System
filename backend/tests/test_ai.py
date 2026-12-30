@@ -269,3 +269,23 @@ def test_the_env_file_is_read_without_overwriting(tmp_path, monkeypatch):
     read_env_file(path)
     import os
     assert os.environ["AI_TEST_A"] == "kept" and os.environ.pop("AI_TEST_B") == "two=2"
+
+
+def _refusal(name, **args):
+    """What Groq sent on 30 December 2026 when gpt-oss-20b put its own markers in a tool name."""
+    return 400, {"code": "tool_use_failed", "failed_generation": json.dumps({"name": name, "arguments": args})}
+
+
+def test_a_tool_call_with_extra_markers_is_still_used(service):
+    service.fail = [_refusal("look<|channel|>commentary"), _refusal("answer<|channel|>commentary", text="1.9 m")]
+    done = Tool("answer", "Done", None, {"text": {"type": "string"}})
+    assert llm.think("test", "test", [Tool("look", "Look", lambda: 1), done]) == ({"text": "1.9 m"}, ["look"])
+    assert service.requests[1]["messages"][-1]["role"] == "tool"  # the rescued call goes back in a normal form
+
+
+def test_another_model_takes_over_when_one_only_sends_nonsense(service):
+    service.fail = [_refusal("unknown"), _refusal("unknown")]
+    service.advice["text"] = "fine"
+    done = Tool("answer", "Done", None, {"text": {"type": "string"}})
+    answer, _ = llm.think("test", "test", [Tool("look", "Look", lambda: 1), done])
+    assert answer == {"text": "fine"} and [r["model"] for r in service.requests] == ["one", "one", "two", "two"]

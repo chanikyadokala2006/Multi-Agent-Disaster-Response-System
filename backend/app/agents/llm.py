@@ -89,6 +89,23 @@ def _seconds(text: str) -> float:
         return 60.0
 
 
+def _rescue(res: httpx.Response, tools: list[dict]) -> dict | None:
+    """gpt-oss sometimes adds its own markers to a tool name ("answer<|channel|>commentary").
+
+    Groq then refuses the call but sends it along, so a good answer can still be used. think() checks its contents.
+    """
+    try:
+        call = json.loads(res.json()["error"]["failed_generation"])
+        name, args = call["name"].split("<|")[0].strip(), call["arguments"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if name not in [t["function"]["name"] for t in tools]:
+        return None
+    return {"role": "assistant", "content": "", "tool_calls": [{
+        "id": f"rescued_{time.monotonic_ns()}", "type": "function",
+        "function": {"name": name, "arguments": args if isinstance(args, str) else json.dumps(args)}}]}
+
+
 def chat(messages: list[dict], tools: list[dict], choice: str, background: bool, model: str) -> dict:
     """One call to one model. Returns the parts of its message that must be sent back in the next call."""
     host = urlsplit(settings.AI_BASE_URL).hostname
@@ -107,6 +124,8 @@ def chat(messages: list[dict], tools: list[dict], choice: str, background: bool,
             POOL.rest(model, wait)  # only the limit per minute; take() waits for it
             continue
         break
+    if res.status_code == 400 and (rescued := _rescue(res, tools)):
+        return rescued
     if res.status_code != 200:
         log.warning("%s answered %s: %s", model, res.status_code, res.text[:500])
     if res.status_code == 400:
@@ -175,6 +194,10 @@ def think(role: str, task: str, tools: list[Tool], ask: Callable | None = None, 
         model = POOL.pick(background, tried)
         try:
             return _work(role, task, tools, lambda m, t, c: chat(m, t, c, background, model))
+        except BadAnswer:  # one model's nonsense must not waste the review if another can do it
+            tried.append(model)
+            if len(tried) == len(settings.AI_MODELS):
+                raise
         except ModelDown as error:
             if not error.try_another:
                 raise
