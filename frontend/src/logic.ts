@@ -1,4 +1,4 @@
-import type { AiStatus, Hospital, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
+import type { AiStatus, Hospital, ImportKind, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -161,3 +161,26 @@ export function explain(finding: object): [string, string][] {
     .filter(([, v]) => !(Array.isArray(v) && v.length === 0))
     .map(([k, v]) => [words(k), show(v)]);
 }
+
+interface Name { one: string; more: string }
+export const KINDS: Record<ImportKind, Name & { title: string }> = {
+  hospitals: { title: 'Hospitals', one: 'hospital', more: 'hospitals' },
+  shelters: { title: 'Shelters', one: 'shelter', more: 'shelters' },
+  teams: { title: 'Rescue teams', one: 'rescue team', more: 'rescue teams' },
+  requests: { title: 'SOS requests', one: 'SOS request', more: 'SOS requests' },
+  messages: { title: 'Public messages', one: 'message', more: 'messages' },
+  news: { title: 'News reports', one: 'news report', more: 'news reports' },
+  disasters: { title: 'Disasters', one: 'disaster', more: 'disasters' },
+  closures: { title: 'Closed roads', one: 'closed road', more: 'closed roads' },
+};
+export const count = (n: number, name: Name) => `${n} ${n === 1 ? name.one : name.more}`;
+
+/** The button names exactly what will happen. */
+export const importButton = (kind: ImportKind, rows: number, removed: number) =>
+  (removed ? `Remove ${removed} and save ${count(rows, KINDS[kind])}` : `Save ${count(rows, KINDS[kind])}`);
+
+/** The rows with every searched word in their text. */
+export const matching = <T,>(rows: T[], text: (row: T) => string, search: string): T[] => {
+  const wanted = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return wanted.length ? rows.filter((r) => { const t = text(r).toLowerCase(); return wanted.every((w) => t.includes(w)); }) : rows;
+};

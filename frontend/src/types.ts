@@ -98,3 +98,14 @@ export interface Simulation {
   id: number; status: string; scenario: string; total_events: number;
   events: { id: number; sim_minute: number; description: string }[];
 }
+
+export type ImportKind = 'hospitals' | 'shelters' | 'teams' | 'disasters' | 'closures' | 'requests' | 'messages' | 'news';
+export interface ImportGuide {
+  kinds: Record<ImportKind, { limit: number; fields: { name: string; label: string; needed: boolean; example: string | number; choices: string[] }[] }>;
+  places: Record<'hospitals' | 'shelters' | 'teams', { total: number; sample: number }>;
+}
+export interface FileCheck {
+  rows: number; ready: number; new: number; updated: number; bad: number; problems: { row: number; text: string }[];
+  columns: { column: string; field: string }[]; unused: string[]; defaults: { field: string; value: string | number; new: number; all: number }[]; sample: Record<string, string | number>[];
+}
+export interface ImportResult { kind: ImportKind; file: string; saved: number; updated: number; removed: number; skipped: number }

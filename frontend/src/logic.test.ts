@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentSays, aiState, disasterSize, duration, explain, isShort, planSteps, recKey, recSteps, recTitle, redirectSteps, rivals, words } from './logic';
+import { agentSays, aiState, disasterSize, duration, explain, importButton, isShort, matching, planSteps, recKey, recSteps, recTitle, redirectSteps, rivals, words } from './logic';
 import type { Plan, Recommendation } from './types';
 
 const plan: Plan = {
@@ -93,4 +93,16 @@ it('lists a restock order with the time that is left', () => {
   const rec = { id: 1, sos_request_id: null, disaster_id: null, status: 'PENDING', created_at: '', kind: 'RESTOCK',
     content: { gaps: [], orders: [{ place: 'Town Hall', item: 'water', unit: 'litres', amount: 700, hours_left: 5 }] } };
   expect(recSteps(rec as Recommendation)).toEqual(['Order 700 litres of water for Town Hall, which has about 5 h left']);
+});
+
+describe('data from files', () => {
+  it('names what the button does', () => {
+    expect(importButton('hospitals', 1, 0)).toBe('Save 1 hospital');
+    expect(importButton('teams', 20, 5)).toBe('Remove 5 and save 20 rescue teams');
+  });
+  it('finds rows by every word', () => {
+    const rows = ['North Hospital', 'South Hospital', 'Town Hall'];
+    expect(matching(rows, (r) => r, ' hosp south')).toEqual(['South Hospital']);
+    expect(matching(rows, (r) => r, ' ')).toBe(rows);
+  });
 });

@@ -17,7 +17,7 @@ const ZONES: Record<string, string> = { FLOOD: '#0ea5e9', CYCLONE: '#14b8a6', EA
 const COLORS = { closure: '#b45309', hospital: '#be123c', shelter: '#047857', team: '#0369a1', sos: '#c2410c', me: '#7e22ce' };
 
 /** A lettered marker, so types can be told apart without colour. Text is set as text, never as HTML. */
-function marker(at: Point, letter: string, color: string, title: string, big = false) {
+function pin(at: Point, letter: string, color: string, title: string, big = false) {
   const el = document.createElement('div');
   el.className = big ? 'pin pin-big' : 'pin';
   el.style.background = color;
@@ -27,10 +27,19 @@ function marker(at: Point, letter: string, color: string, title: string, big = f
   return L.marker(at, { icon: L.divIcon({ html: el, className: '', iconSize: big ? [34, 34] : [24, 24] }), title, alt: title, zIndexOffset: big ? 1000 : 0 }).bindPopup(tip);
 }
 
+function dot(at: Point, color: string, title: string, renderer: L.Canvas) {
+  const tip = document.createElement('span');
+  tip.textContent = title;
+  return L.circleMarker(at, { renderer, pane: 'dots', radius: 6, color: '#fff', weight: 1, fillColor: color, fillOpacity: 0.95, bubblingMouseEvents: false }).bindPopup(tip);
+}
+
+const MANY = 200; // places on the map
+
 export default function SituationMap({ situation, requests = [], routes = [], selected, picked, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>();
   const layer = useRef<L.LayerGroup>();
+  const dots = useRef<L.Canvas>();
   const pick = useRef<(p: Point) => void>();
   const [outside, setOutside] = useState(false);
   pick.current = (p) => { const ok = inArea(p, situation?.area); setOutside(!ok); if (ok) onPick?.(p); };
@@ -43,6 +52,8 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(m);
+    m.createPane('dots').style.zIndex = '450';
+    dots.current = L.canvas({ pane: 'dots' });
     m.on('click', (e) => pick.current?.([+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)]));
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
@@ -66,6 +77,9 @@ export default function SituationMap({ situation, requests = [], routes = [], se
   useEffect(() => {
     const g = layer.current!;
     g.clearLayers();
+    // Lettered markers are slow and cover each other when there are hundreds, so then the places become dots
+    const many = (situation?.hospitals.length ?? 0) + (situation?.shelters.length ?? 0) + (situation?.teams?.length ?? 0) + requests.length > MANY;
+    const marker = (at: Point, letter: string, color: string, title: string, big = false) => (many && !big && letter !== 'X' ? dot(at, color, title, dots.current!) : pin(at, letter, color, title, big));
     situation?.disasters.forEach((d) => L.circle([d.lat, d.lon], {
       radius: d.radius_km * 1000, color: ZONES[d.type], fillColor: ZONES[d.type], fillOpacity: 0.22, interactive: false }).addTo(g));
     routes.forEach((r) => {

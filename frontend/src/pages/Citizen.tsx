@@ -3,7 +3,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import SituationMap from '../components/SituationMap';
-import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
+import { Badge, Empty, ErrorNote, LongList, NumberField, Panel, Pick } from '../components/ui';
 import { freePlaces, inArea, OUTSIDE, people as countPeople, words } from '../logic';
 import type { Point, Route, Severity, Situation, Sos } from '../types';
 
@@ -100,9 +100,9 @@ export default function Citizen() {
           </ul>
         </Panel>
         <Panel title="Shelters" icon={<Home size={18} color="var(--accent-emerald)" />}>
-          <ul className="list">
-            {situation.data?.shelters.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">In danger, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
-          </ul>
+          <LongList rows={situation.data?.shelters ?? []} text={(s) => s.name}>{(shown) => <ul className="list">
+            {shown.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">In danger, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
+          </ul>}</LongList>
         </Panel>
       </div>
     </div>

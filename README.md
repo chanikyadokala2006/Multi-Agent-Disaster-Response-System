@@ -1,6 +1,6 @@
 # Multi-Agent Disaster Response System
 
-A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The people, hospitals and shelters are invented. Do not use it for real emergencies.
+A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The app starts with invented hospitals, shelters and teams, and you can replace them with your own files. Do not use it for real emergencies.
 
 ## Download and run it
 
@@ -70,6 +70,27 @@ Groq's free plan allowed 100 calls a day for each model in December 2026. The ap
 
 The text of each request and public message goes to the AI service. Names, exact locations, e-mail addresses and phone numbers are left out, but a name typed inside the message would be sent. Use invented requests only.
 
+## Use your own data
+
+Log in as Government and open **Import data**. You can add hospitals, shelters, rescue teams, SOS requests, public messages, news reports, disasters and closed roads from a file.
+
+1. Choose what is in the file. **Which columns can the file have?** lists the columns, and the download button gives you a file to start from.
+2. Choose a CSV, Excel (.xlsx), JSON or GeoJSON file of at most 5 MB. The app shows how it understands the file and names every row with a problem. Nothing is saved yet.
+3. For hospitals, shelters and teams, choose between updating the list and replacing all of it. Then press the save button. All open plans are worked out again.
+
+| Good to know | |
+|---|---|
+| Rows in one file | 1000 hospitals, shelters or teams, 500 messages or news reports, 300 requests or closed roads, 20 disasters |
+| Missing numbers | They count as 0, and the app says so before you save. A hospital with 0 beds is never recommended, so fill in the numbers |
+| Places | Must be inside the dashed line on the map |
+| Same file twice | Places with the same name are updated. Requests, messages and reports that are already there are not added again |
+| Going back | **Bring the sample data back** restores the invented hospitals, shelters and teams |
+| Old .xls files | Save them as .xlsx or CSV first |
+
+The `examples` folder has the names and places of real hospitals and schools in Visakhapatnam, from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL). The numbers are empty, because OpenStreetMap does not have them. Fill them in before you use the files. A school in the list is not an official shelter.
+
+With an AI key, the text of imported requests, messages and news also goes to the AI service. A large file can use up the free calls of the day. The fixed rules still plan every request.
+
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
@@ -92,6 +113,7 @@ The text of each request and public message goes to the AI service. Names, exact
 | Disasters and roads | Record a flood, cyclone, earthquake or wildfire, close and open roads, and see what a bigger disaster would do |
 | Shelters and supplies | Edit shelter numbers, and see when water, fuel and medical kits run out |
 | News and alerts | Check news claims, and download public alerts in the standard CAP format |
+| Import data | Add many rows from a file, or bring the sample data back |
 | Report | A one-page situation report to print or save |
 | Medical dashboard | Approved orders for teams and hospitals, hospital numbers, supplies |
 | Citizen dashboard | Send an SOS, find a shelter, follow the request and the planned route |
@@ -178,7 +200,9 @@ The flood test takes about a minute and writes `results/flood_test.md`. GitHub a
 | `backend/migrations` | Database changes, applied at startup |
 | `backend/app/services/scenario.py` | The three test scenarios and starting data |
 | `backend/app/agents/triage.py`, `services/messages.py` | Reading public messages |
+| `backend/app/services/importer.py` | Reads, checks and saves files |
 | `backend/app/services/supplies.py`, `whatif.py`, `report.py`, `cap.py` | Supply forecast, what-if, situation report, alert files |
 | `backend/app/api/routes.py` | The API and role permissions |
 | `frontend/src` | The four dashboards |
+| `examples` | Real hospital and school locations to import |
 | `DESIGN_NOTES.md` | What is built, design guesses, and what is left |

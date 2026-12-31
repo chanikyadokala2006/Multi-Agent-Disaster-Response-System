@@ -55,6 +55,8 @@
 14. **Requests made from messages** belong to a "Public messages" account that nobody can log in to. The official answer is shown on the Messages page to send back by hand.
 15. **Tests and real requests.** A test scenario refuses to start while a real request is open, because it would close it.
 16. **Covered area.** Requests are accepted inside a box of about 27 by 34 km around Visakhapatnam, shown as a dashed line. Hospitals, shelters and roads outside it are unknown to the app, so a plan there would be wrong.
+17. **Data from files.** A file is checked as a whole and saved in one step, or not at all. Rows with problems are left out only if the official ticks that. Missing numbers become 0 with a warning, never an invented value. All hospitals, shelters or teams cannot be replaced while a team is on its way. A test scenario puts imported places back to the numbers in their file.
+18. **Many places.** With more than 25 suitable places, the agents compare routes to the 25 nearest in a straight line. The AI agents see the 12 nearest.
 
 ## Differences from Chapter 3
 

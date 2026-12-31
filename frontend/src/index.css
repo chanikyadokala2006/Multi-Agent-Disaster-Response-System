@@ -289,3 +289,13 @@ details.rec[open] > * + * { margin-top: 12px; }
   .report { display: block; }
   .report section { break-inside: avoid; margin-bottom: 14px; }
 }
+
+/* Import */
+.file { flex-direction: row; font-size: 1rem; color: #fff; position: relative; }
+.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file:focus-within { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.problems { max-height: 260px; overflow-y: auto; }
+fieldset { border: none; }
+legend { font-weight: 600; font-size: 0.92rem; }
+input[type='radio'] { width: auto; }
+code { font-family: var(--font-mono); font-size: 0.82rem; }

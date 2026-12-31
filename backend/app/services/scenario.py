@@ -2,6 +2,7 @@
 
 Places are invented but stand next to real roads, so that routes on the real map make sense.
 """
+import json
 import threading
 
 from sqlalchemy import or_, select, update
@@ -106,23 +107,28 @@ def seed(db: Session) -> None:
     if not db.scalar(select(User.id).where(User.email == messages.SENDER_EMAIL)):
         db.add(User(name="Public messages", email=messages.SENDER_EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(Hospital.id).limit(1)):
-        for row in HOSPITALS:
-            db.add(Hospital(**dict(zip(("name", "lat", "lon", "available_beds", "icu_capacity", "ambulances",
-                                        "medical_kits"), row))))
-        for row in SHELTERS:
-            db.add(Shelter(**dict(zip(("name", "lat", "lon", "capacity", "occupancy"), row))))
-        for row in TEAMS:
-            db.add(RescueTeam(**dict(zip(("name", "lat", "lon", "has_boat"), row))))
-        db.flush()
-        _fill_stocks(db)
+        add_places(db)
     db.commit()
+
+
+def add_places(db: Session) -> None:
+    """The invented sample data. Imported files can replace it, see importer.py."""
+    for row in HOSPITALS:
+        db.add(Hospital(**dict(zip(("name", "lat", "lon", "available_beds", "icu_capacity", "ambulances",
+                                    "medical_kits"), row))))
+    for row in SHELTERS:
+        db.add(Shelter(**dict(zip(("name", "lat", "lon", "capacity", "occupancy"), row))))
+    for row in TEAMS:
+        db.add(RescueTeam(**dict(zip(("name", "lat", "lon", "has_boat"), row))))
+    db.flush()
+    _fill_stocks(db)
 
 
 def _fill_stocks(db: Session) -> None:
     for name, litres in FUEL.items():
-        db.execute(update(Hospital).where(Hospital.name == name).values(fuel_l=litres, counted_at=now()))
+        db.execute(update(Hospital).where(Hospital.name == name, Hospital.start_values.is_(None)).values(fuel_l=litres, counted_at=now()))
     for name, litres in WATER.items():
-        db.execute(update(Shelter).where(Shelter.name == name).values(water_l=litres, counted_at=now()))
+        db.execute(update(Shelter).where(Shelter.name == name, Shelter.start_values.is_(None)).values(water_l=litres, counted_at=now()))
 
 
 def _reset(db: Session) -> None:
@@ -138,10 +144,15 @@ def _reset(db: Session) -> None:
     db.execute(update(RestockOrder).where(RestockOrder.status == "ORDERED").values(status="CANCELLED"))
     _fill_stocks(db)
     for name, _, _, beds, icu, ambulances, kits in HOSPITALS:
-        db.execute(update(Hospital).where(Hospital.name == name).values(
+        db.execute(update(Hospital).where(Hospital.name == name, Hospital.start_values.is_(None)).values(
             available_beds=beds, icu_capacity=icu, ambulances=ambulances, medical_kits=kits))
     for name, _, _, capacity, occupancy in SHELTERS:
-        db.execute(update(Shelter).where(Shelter.name == name).values(capacity=capacity, occupancy=occupancy))
+        db.execute(update(Shelter).where(Shelter.name == name, Shelter.start_values.is_(None)).values(capacity=capacity, occupancy=occupancy))
+    for table in (Hospital, Shelter):  # imported places go back to the numbers in their file
+        for place in db.scalars(select(table).where(table.start_values.is_not(None))):
+            for field, value in json.loads(place.start_values).items():
+                setattr(place, field, value)
+            place.counted_at = now()
 
 
 def _real_requests(db: Session) -> list[int]:

@@ -1,12 +1,12 @@
 import { TrafficCone } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { request, useAction } from '../api';
 import { time, words } from '../logic';
 import type { Closure, Disaster, Point, WhatIf } from '../types';
-import { Empty, ErrorNote, NumberField, Panel } from './ui';
+import { Empty, ErrorNote, LongList, NumberField, Panel } from './ui';
 
 /** Closed roads. Every plan and route is worked out again when one is added or opened. */
-export function Closures({ rows, place, onDone }: { rows: Closure[]; place: Point; onDone: () => void }) {
+export function Closures({ rows, place, onDone, extra }: { rows: Closure[]; place: Point; onDone: () => void; extra: ReactNode }) {
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
   const add = async (e: FormEvent) => {
@@ -14,7 +14,7 @@ export function Closures({ rows, place, onDone }: { rows: Closure[]; place: Poin
     if (await run(() => request('/closures', 'POST', { lat: place[0], lon: place[1], reason }))) { setReason(''); onDone(); }
   };
   return (
-    <Panel title="Closed roads" icon={<TrafficCone size={18} color="var(--accent-amber)" />}>
+    <Panel title="Closed roads" icon={<TrafficCone size={18} color="var(--accent-amber)" />} extra={extra}>
       <form className="fields" onSubmit={add}>
         <label className="wide">Why is it closed?<input required value={reason} maxLength={200} placeholder="Fallen tree" onChange={(e) => setReason(e.target.value)} /></label>
         <button className="btn-primary" disabled={busy || !reason.trim()}>Close the road at the chosen point</button>
@@ -22,10 +22,10 @@ export function Closures({ rows, place, onDone }: { rows: Closure[]; place: Poin
       <p className="dim">Click the road on the map first. Roads within 100 m of the point are closed.</p>
       <ErrorNote text={error} />
       {rows.length === 0 && <Empty>No road is closed.</Empty>}
-      <ul className="list">
-        {rows.map((c) => <li key={c.id} className="row between"><span>{c.reason} <span className="dim">since {time(c.created_at)}</span></span>
+      <LongList rows={rows} text={(c) => c.reason}>{(shown) => <ul className="list">
+        {shown.map((c) => <li key={c.id} className="row between"><span>{c.reason} <span className="dim">since {time(c.created_at)}</span></span>
           <button className="btn-secondary small" disabled={busy} onClick={() => run(() => request(`/closures/${c.id}/reopen`, 'POST')).then(onDone)}>Open again</button></li>)}
-      </ul>
+      </ul>}</LongList>
     </Panel>
   );
 }

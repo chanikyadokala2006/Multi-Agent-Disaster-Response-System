@@ -95,6 +95,7 @@ class Hospital(Base):
     fuel_l: Mapped[float] = mapped_column(Float, default=600, server_default="600")    # GUESS: generator fuel at `counted_at`
     fuel_per_day: Mapped[float] = mapped_column(Float, default=120, server_default="120")
     counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    start_values: Mapped[str | None] = mapped_column(Text)  # GUESS: JSON, set for imported rows only. A test restores them
 
 
 class Shelter(Base):
@@ -109,6 +110,7 @@ class Shelter(Base):
     occupancy: Mapped[int]
     water_l: Mapped[float] = mapped_column(Float, default=2000, server_default="2000")  # GUESS: water at `counted_at`
     counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    start_values: Mapped[str | None] = mapped_column(Text)  # GUESS: JSON, set for imported rows only. A test restores them
 
 
 class RescueTeam(Base):  # GUESS: FR-05 mentions rescue resources, the ER diagram has no table
@@ -119,6 +121,7 @@ class RescueTeam(Base):  # GUESS: FR-05 mentions rescue resources, the ER diagra
     lon: Mapped[float]
     has_boat: Mapped[bool]
     status: Mapped[str] = mapped_column(String(20), default="AVAILABLE")  # or DEPLOYED
+    start_values: Mapped[str | None] = mapped_column(Text)  # GUESS: JSON, set for imported rows only. A test restores them
 
 
 class RoadClosure(Base):  # GUESS: roadblocks (project objective 6). Every road within the radius is closed.

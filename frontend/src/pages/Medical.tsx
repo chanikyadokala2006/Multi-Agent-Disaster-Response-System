@@ -5,7 +5,7 @@ import Alerts from '../components/Alerts';
 import FieldOrders from '../components/FieldOrders';
 import SituationMap from '../components/SituationMap';
 import { SupplyList } from '../components/Supplies';
-import { Badge, ErrorNote, NumberField, Panel } from '../components/ui';
+import { Badge, ErrorNote, LongList, NumberField, Panel } from '../components/ui';
 import { isShort } from '../logic';
 import type { Hospital, Situation } from '../types';
 
@@ -18,9 +18,9 @@ export default function Medical() {
       <Panel title="Hospital capacity" icon={<HeartPulse size={18} color="var(--accent-red)" />}>
         <p className="dim">Enter what is free right now. Saving makes the agents check every open plan again.</p>
         <ErrorNote text={error} />
-        {data?.hospitals.map((h) => (
+        <LongList rows={data?.hospitals ?? []} text={(h) => h.name}>{(shown) => shown.map((h) => (
           <HospitalForm key={[h.id, h.available_beds, h.icu_capacity, h.ambulances, h.medical_kits, h.kits_per_day, h.fuel_per_day, h.counted_at].join()} hospital={h} onDone={reload} />
-        ))}
+        ))}</LongList>
       </Panel>
       </div>
       <div className="stack">

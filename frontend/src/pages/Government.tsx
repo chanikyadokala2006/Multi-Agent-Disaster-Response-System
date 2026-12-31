@@ -1,27 +1,30 @@
 import { AlertOctagon, CloudRain, Play, Waves } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import DecisionDesk from '../components/DecisionDesk';
 import { Closures, WhatIfPanel } from '../components/DisasterTools';
+import ImportPanel, { FromFile } from '../components/ImportPanel';
 import LogFeed from '../components/LogFeed';
 import Messages from '../components/Messages';
 import NewsList from '../components/NewsList';
 import ReportPanel from '../components/ReportPanel';
 import SituationMap from '../components/SituationMap';
 import { SupplyList } from '../components/Supplies';
-import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
+import { Badge, Empty, ErrorNote, LongList, NumberField, Panel, Pick } from '../components/ui';
 import { words } from '../logic';
-import type { Disaster, NewsRefresh, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
+import type { Disaster, ImportKind, NewsRefresh, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
 const SCENARIOS = ['FLOOD', 'EARTHQUAKE', 'WILDFIRE'] as const;
 const NONE: Sos[] = [];
-const TABS = ['Decisions', 'Messages', 'Requests', 'Disasters and roads', 'Shelters and supplies', 'News and alerts', 'Report', 'Audit trail', 'Testing'] as const;
+const TABS = ['Decisions', 'Messages', 'Requests', 'Disasters and roads', 'Shelters and supplies', 'News and alerts', 'Import data', 'Report', 'Audit trail', 'Testing'] as const;
 
 export default function Government() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Decisions');
+  const [kind, setKind] = useState<ImportKind>('hospitals');
+  const fromFile = (k: ImportKind) => <FromFile onClick={() => { setKind(k); setTab('Import data'); }} />;
   const situation = useData<Situation>('/situation');
   const sos = useData<Sos[]>('/sos');
   const recs = useData<Recommendation[]>('/recommendations');
@@ -38,19 +41,20 @@ export default function Government() {
       </nav>
       <ErrorNote text={situation.error || sos.error || recs.error} />
       {tab === 'Decisions' && <DecisionDesk situation={situation.data} requests={sos.data ?? NONE} recs={recs.data} onDone={refresh} />}
-      {tab === 'Requests' && <Requests rows={sos.data ?? NONE} onDone={refresh} />}
-      {tab === 'Messages' && <Messages situation={situation.data} onDone={refresh} />}
-      {tab === 'Disasters and roads' && <Disasters situation={situation.data} onDone={refresh} />}
+      {tab === 'Requests' && <Requests rows={sos.data ?? NONE} onDone={refresh} extra={fromFile('requests')} />}
+      {tab === 'Messages' && <Messages situation={situation.data} onDone={refresh} extra={fromFile('messages')} />}
+      {tab === 'Import data' && <ImportPanel kind={kind} onKind={setKind} onDone={refresh} />}
+      {tab === 'Disasters and roads' && <Disasters situation={situation.data} onDone={refresh} extra={fromFile('disasters')} closuresExtra={fromFile('closures')} />}
       {tab === 'Shelters and supplies' && (
         <div className="split even">
-          <Panel title="Shelter numbers">
+          <Panel title="Shelter numbers" extra={fromFile('shelters')}>
             <p className="dim">Saving makes the agents check every open plan again.</p>
-            {situation.data?.shelters.map((s) => <ShelterEditor key={`${s.id}-${s.capacity}-${s.occupancy}`} shelter={s} onDone={refresh} />)}
+            <LongList rows={situation.data?.shelters ?? []} text={(s) => s.name}>{(rows) => rows.map((s) => <ShelterEditor key={`${s.id}-${s.capacity}-${s.occupancy}`} shelter={s} onDone={refresh} />)}</LongList>
           </Panel>
           <SupplyList />
         </div>)}
       {tab === 'Report' && <ReportPanel />}
-      {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews /><NewsList canJudge /></div><Alerts canExport /></div>}
+      {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews extra={fromFile('news')} /><NewsList canJudge /></div><Alerts canExport /></div>}
       {tab === 'Audit trail' && <LogFeed />}
       {tab === 'Testing' && <SimulationPanel />}
     </>
@@ -86,18 +90,18 @@ function SimulationPanel() {
   );
 }
 
-function Requests({ rows, onDone }: { rows: Sos[]; onDone: () => void }) {
+function Requests({ rows, onDone, extra }: { rows: Sos[]; onDone: () => void; extra: ReactNode }) {
   const { busy, error, run } = useAction();
   return (
-    <Panel title="SOS requests" icon={<AlertOctagon size={18} color="var(--accent-red)" />}>
+    <Panel title="SOS requests" icon={<AlertOctagon size={18} color="var(--accent-red)" />} extra={extra}>
       <ErrorNote text={error} />
       {rows.length === 0 && <Empty>No SOS requests yet.</Empty>}
-      {rows.length > 0 && (
+      {rows.length > 0 && <LongList rows={rows} text={(s) => `#${s.id} ${words(s.emergency_type)} ${s.severity} ${s.note} ${words(s.status)}`}>{(shown) => (
         <div className="scroll">
           <table>
             <thead><tr><th>No.</th><th>Emergency</th><th>Reported severity</th><th>People</th><th>Note</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              {rows.map((s) => (
+              {shown.map((s) => (
                 <tr key={s.id}>
                   <td>{s.id}</td><td>{words(s.emergency_type)}</td><td><Badge value={s.severity} /></td><td>{s.people}</td><td>{s.note}</td><td><Badge value={s.status} /></td>
                   <td>{s.status === 'DISPATCHED' && <button className="btn-secondary" disabled={busy} onClick={() => run(() => request(`/sos/${s.id}/resolve`, 'POST')).then(onDone)}>Mark resolved</button>}</td>
@@ -106,12 +110,12 @@ function Requests({ rows, onDone }: { rows: Sos[]; onDone: () => void }) {
             </tbody>
           </table>
         </div>
-      )}
+      )}</LongList>}
     </Panel>
   );
 }
 
-function Disasters({ situation, onDone }: { situation?: Situation; onDone: () => void }) {
+function Disasters({ situation, onDone, extra, closuresExtra }: { situation?: Situation; onDone: () => void; extra: ReactNode; closuresExtra: ReactNode }) {
   const rows = situation?.disasters ?? [];
   const [form, setForm] = useState({ type: 'FLOOD' as (typeof TYPES)[number], severity: 'MEDIUM' as Severity, lat: 17.735, lon: 83.275, radius_km: 1.5, water_level_m: 1, magnitude: 5.5 });
   const { busy, error, run } = useAction();
@@ -123,7 +127,7 @@ function Disasters({ situation, onDone }: { situation?: Situation; onDone: () =>
   return (
     <div className="split even">
       <div className="stack">
-      <Panel title="Active disasters">
+      <Panel title="Active disasters" extra={extra}>
         {rows.length === 0 && <Empty>No active disaster.</Empty>}
         {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} onDone={onDone} />)}
       </Panel>
@@ -142,7 +146,7 @@ function Disasters({ situation, onDone }: { situation?: Situation; onDone: () =>
         </form>
         <ErrorNote text={error} />
       </Panel>
-      <Closures rows={situation?.closures ?? []} place={[form.lat, form.lon]} onDone={onDone} />
+      <Closures rows={situation?.closures ?? []} place={[form.lat, form.lon]} onDone={onDone} extra={closuresExtra} />
       </div>
     </div>
   );
@@ -221,7 +225,7 @@ function OutsideNews() {
   );
 }
 
-function AddNews() {
+function AddNews({ extra }: { extra: ReactNode }) {
   const [source, setSource] = useState('');
   const [content, setContent] = useState('');
   const { busy, error, run } = useAction();
@@ -230,7 +234,7 @@ function AddNews() {
     if (await run(() => request('/news', 'POST', { source, content }))) setContent('');
   };
   return (
-    <Panel title="Add a report for checking">
+    <Panel title="Add a report for checking" extra={extra}>
       <form className="stack" onSubmit={submit}>
         <label>Source<input required maxLength={100} value={source} onChange={(e) => setSource(e.target.value)} /></label>
         <label>Report<textarea required maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} /></label>

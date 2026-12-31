@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.agents.coordinator import CoordinatorAgent
-from app.agents.specialists import EvacuationAgent, MedicalAgent, RescueAgent, ResourceAgent, pos, way
+from app.agents.specialists import EvacuationAgent, MedicalAgent, RescueAgent, ResourceAgent, nearest, pos, way
 from app.models.tables import (AIReview, Alert, AuditLog, Disaster, Hospital, NewsReport, PublicMessage, Recommendation,
                                RescueTeam, RestockOrder, RoadClosure, SOSRequest, Shelter, User, now)
 from app.services import spatial, supplies
@@ -150,7 +150,7 @@ def options(db: Session, rec_id: int) -> dict:
 
     def by_road(rows):
         found = [{"id": r["id"], "name": r["name"], "distance_km": path["distance_km"], "closed": path["closed"],
-                  "cost": path["cost"]} for r in rows for path in [way(state, r)]]
+                  "cost": path["cost"]} for r in nearest(state, rows) for path in [way(state, r)]]
         return sorted(found, key=lambda r: r.pop("cost"))
     bed = "icu_capacity" if sos.severity == "CRITICAL" and MedicalAgent.suitable(state, "icu_capacity") else "available_beds"
     supplies_only = sos.emergency_type == "SUPPLIES"
@@ -192,7 +192,8 @@ def change_plan(db: Session, official: User, rec_id: int, wanted: dict[str, int]
 
 def plan_sos(db: Session, sos: SOSRequest, reason: str, state: dict | None = None) -> None:
     state = state or shared_state(db)
-    plan = coordinator.orchestrate("SOS_RESPONSE", {**state, "sos": sos_facts(db, sos)})
+    state = {**state, "sos": sos_facts(db, sos)}
+    plan = coordinator.orchestrate("SOS_RESPONSE", state)
     review = ai_review(db, sos.id)
     if review and review["basis"] == basis(plan):
         plan["ai"] = review["ai"]
@@ -205,8 +206,8 @@ def plan_sos(db: Session, sos: SOSRequest, reason: str, state: dict | None = Non
         "flood_zones": [{k: z[k] for k in ("id", "radius_km", "water_level_m")} for z in state["zones"]],
         "road_closures": [c["id"] for c in state["closures"]],
         "hospitals": {h["name"]: [h["available_beds"], h["icu_capacity"], h["ambulances"], h["medical_kits"]]
-                      for h in state["hospitals"]},
-        "shelters": {s["name"]: [s["occupancy"], s["capacity"]] for s in state["shelters"]}}
+                      for h in nearest(state, state["hospitals"])},
+        "shelters": {s["name"]: [s["occupancy"], s["capacity"]] for s in nearest(state, state["shelters"])}}
     save_plan(db, "SOS_RESPONSE", plan, reason, sos_id=sos.id)
     if sos.status == "RECEIVED":
         sos.status = "UNDER_REVIEW"
@@ -333,6 +334,25 @@ def overview(db: Session) -> dict:
 
 # ---------- events ----------
 
+def add_requests(db: Session, sender: User, rows: list[dict]) -> None:
+    """Many requests at once, from a file. The caller saves and then starts one analysis for all."""
+    for row in rows:
+        sos = SOSRequest(user_id=sender.id, disaster_id=spatial.nearest_disaster_id(db, row["lat"], row["lon"]), **row)
+        db.add(sos)
+        db.flush()
+        audit(db, "SOS_SUBMITTED", {"sos_request_id": sos.id, "type": sos.emergency_type, "severity": sos.severity, "from": "file"})
+
+
+def add_news(db: Session, rows: list[dict]) -> None:
+    disaster_id = db.scalar(select(Disaster.id).where(Disaster.status == "ACTIVE").order_by(Disaster.id.desc()).limit(1))
+    state = shared_state(db)
+    for row in rows:
+        report = NewsReport(disaster_id=disaster_id, **row)
+        db.add(report)
+        db.flush()
+        check_news(db, report, state)
+
+
 def submit_sos(db: Session, user: User, **fields) -> SOSRequest:
     """Step 2 of the sequence diagram: save first, so an agent failure cannot lose the request."""
     sos = SOSRequest(user_id=user.id, disaster_id=spatial.nearest_disaster_id(db, fields["lat"], fields["lon"]), **fields)
@@ -355,9 +375,9 @@ def analyse(session_factory, reason: str) -> None:
         log.exception("Analysis failed; the request stays saved and is retried on the next event or restart")
 
 
-def check_news(db: Session, report: NewsReport) -> None:
+def check_news(db: Session, report: NewsReport, state: dict | None = None) -> None:
     disaster = db.get(Disaster, report.disaster_id) if report.disaster_id else None
-    state = shared_state(db, news=as_dict(report), disaster=disaster and as_dict(disaster))
+    state = {**(state or shared_state(db)), "news": as_dict(report), "disaster": disaster and as_dict(disaster)}
     found = coordinator.orchestrate("NEWS_CHECK", state)["findings"]["NewsAgent"]
     report.verification_status = found.get("status", "UNVERIFIED")
     report.reasons = "; ".join(found.get("reasons", found["gaps"]))

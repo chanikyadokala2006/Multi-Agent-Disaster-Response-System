@@ -80,7 +80,7 @@ class CoordinatorAgent:
                                                           if busy and not free else "Decide the most urgent first."))
         unsafe = [p["name"] for p in state["hospitals"] + state["shelters"] if in_flood((p["lat"], p["lon"]), state["zones"])]
         if unsafe:
-            say("high", f"In a danger zone and not used by the agents: {', '.join(unsafe)}.")
+            say("high", f"In a danger zone and not used by the agents: {', '.join(unsafe[:5])}{f' and {len(unsafe) - 5} more' if len(unsafe) > 5 else ''}.")
         safe = [h for h in state["hospitals"] if h["name"] not in unsafe]
         if state["zones"] and not sum(h["icu_capacity"] for h in safe):
             say("high", "No ICU bed is free outside the danger zone.")

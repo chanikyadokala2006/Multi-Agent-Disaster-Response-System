@@ -15,7 +15,7 @@ from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                RestockOrder, RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import check_password, close_session, hash_password, open_session, user_for_token
-from app.services import ai_review, cap, external, messages, report, scenario, spatial, supplies, whatif, workflow
+from app.services import ai_review, cap, external, importer, messages, report, scenario, spatial, supplies, whatif, workflow
 from app.services.geo import AREA, OUTSIDE, ROADS, closed_links, in_area
 from app.services.realtime import hub
 
@@ -192,7 +192,7 @@ def alerts(db: Db, user: AnyUser):
 
 @router.get("/news")
 def news(db: Db, _: AnyUser):
-    return listing(db, select(NewsReport).order_by(NewsReport.id.desc()).limit(100))
+    return listing(db, select(NewsReport).order_by(NewsReport.id.desc()).limit(500))
 
 
 # ---------- citizen ----------
@@ -213,7 +213,7 @@ def submit_sos(body: NewSOS, db: Db, user: Citizen, tasks: BackgroundTasks):
 
 @router.get("/sos")
 def list_sos(db: Db, user: role("CITIZEN", "GOVERNMENT")):
-    query = select(SOSRequest).order_by(SOSRequest.id.desc()).limit(200)
+    query = select(SOSRequest).order_by(SOSRequest.id.desc()).limit(1000)
     if user.role == "CITIZEN":
         query = query.where(SOSRequest.user_id == user.id)
     rows = listing(db, query)
@@ -402,6 +402,59 @@ def reopen_road(closure_id: RowId, db: Db, user: Official):
     return workflow.as_dict(closure)
 
 
+# ---------- files ----------
+
+Kind = Literal["hospitals", "shelters", "teams", "disasters", "closures", "requests", "messages", "news"]
+
+
+async def uploaded(request: Request, _: Official) -> bytes:
+    """The file is the whole body. Reading stops as soon as it is too large."""
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > importer.MAX_BYTES:
+            raise HTTPException(413, "The file is larger than 5 MB. Split it and try again.")
+    return bytes(data)
+
+
+@router.get("/import")
+def import_guide(db: Db, _: Official):
+    return {"kinds": importer.guide(), "places": importer.counts(db)}
+
+
+@router.get("/import/{kind}/file")
+def import_example(kind: Kind, db: Db, _: Official):
+    return Response(importer.download(db, kind), media_type="text/csv; charset=utf-8")
+
+
+@router.post("/import/{kind}/check")
+def check_file(kind: Kind, db: Db, data: Annotated[bytes, Depends(uploaded)], filename: Annotated[str, Query(max_length=255)]):
+    """Shows what would be saved and what is wrong. Nothing is saved."""
+    return importer.check(db, kind, data, filename)[0]
+
+
+@router.post("/import/{kind}", status_code=201)
+def import_file(kind: Kind, db: Db, user: Official, data: Annotated[bytes, Depends(uploaded)],
+                filename: Annotated[str, Query(max_length=255)], tasks: BackgroundTasks, replace: bool = False, skip_bad: bool = False):
+    result = importer.save(db, user, kind, data, filename, replace, skip_bad)
+    hub.publish("everything")
+    if kind not in ("messages", "news"):
+        tasks.add_task(_plan_again, f"{result['saved']} {kind} were added from a file")
+    return result
+
+
+@router.post("/import-sample", status_code=204)
+def restore_sample(db: Db, user: Official, tasks: BackgroundTasks):
+    importer.restore_sample(db, user)
+    hub.publish("everything")
+    tasks.add_task(_plan_again, "The sample data was restored")
+
+
+def _plan_again(reason: str) -> None:
+    workflow.analyse(SessionLocal, reason)
+    hub.publish("everything")
+
+
 @router.get("/report")
 def situation_report(db: Db, _: Official):
     return report.build(db)
@@ -505,7 +558,7 @@ def ask_agents(body: Question, _: Official):
 @router.get("/recommendations")
 def recommendations(db: Db, _: Official, status: Literal["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"] = "PENDING"):
     rows = listing(db, select(Recommendation).where(Recommendation.status == status)
-                   .order_by(Recommendation.id.desc()).limit(200))
+                   .order_by(Recommendation.id.desc()).limit(1000 if status == "PENDING" else 200))
     for row in rows:
         row["content"] = json.loads(row["content"])
     return sorted(rows, key=lambda r: -r["content"].get("score", 0)) if status == "PENDING" else rows

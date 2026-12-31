@@ -9,7 +9,7 @@ official emergency standards.
 """
 import re
 from abc import ABC, abstractmethod
-from math import ceil
+from math import ceil, cos, radians
 
 from app.services import supplies
 from app.services.geo import in_flood, km, needs_boat, route
@@ -18,6 +18,7 @@ SEVERITY_POINTS = {"LOW": 10, "MEDIUM": 30, "HIGH": 50, "CRITICAL": 70}
 TYPE_POINTS = {"SUPPLIES": 0, "EVACUATION": 5, "MEDICAL": 15, "TRAPPED": 15}
 FLOOD_POINTS = 10
 GROUP_POINTS = 5            # groups of five or more
+NEAREST = 25               # with more places than this, only the nearest are compared by road
 SPARE_BOAT_KM = 5          # on dry land, a boat team goes only if it is this much nearer than a road team
 RESTOCK_HOURS, RESTOCK_DAYS = 24, 3  # ask for more when a stock lasts under a day, and order enough for three
 LOW_BEDS, LOW_KITS, LOW_AMBULANCES = 3, 5, 1
@@ -55,8 +56,33 @@ def way(state: dict, place: dict) -> dict:
     return route(pos(state["sos"]), pos(place), state["zones"], state.get("closures", ()))
 
 
+def nearest(state: dict, places: list[dict], count: int = NEAREST) -> list[dict]:
+    """The nearest places in a straight line. With hundreds of places, working out every route takes too long."""
+    if len(places) <= count:
+        return places
+    here, wanted = pos(state["sos"]), {v for k, v in state["sos"].get("ai", {}).items() if k.endswith("_id")}
+    scale = cos(radians(here[0]))  # on a small map this gives the order of km(), much faster
+    ranked = sorted(places, key=lambda p: (p["lat"] - here[0]) ** 2 + ((p["lon"] - here[1]) * scale) ** 2)
+    return ranked[:count] + [p for p in ranked[count:] if p["id"] in wanted]
+
+
 def road_gap(path: dict | None, name: str) -> list[str]:
     return [f"The only road to {name} is closed"] if path and path["closed"] else []
+
+
+def by_road(state: dict, suitable: list[dict], wanted: int | None = None) -> dict | None:
+    """The suitable place with the lowest road cost. A road is never shorter than the straight line, so the search
+    stops as soon as no place further away can win."""
+    best, lowest, here = None, float("inf"), pos(state["sos"])
+    if chosen := next((p for p in suitable if p["id"] == wanted), None):
+        return chosen
+    for place in nearest(state, suitable):
+        if len(suitable) > NEAREST and km(here, pos(place)) >= lowest:
+            break
+        cost = way(state, place)["cost"]
+        if cost < lowest:
+            best, lowest = place, cost
+    return best
 
 
 def choose(suitable: list[dict], wanted: int | None, cost) -> dict | None:
@@ -116,21 +142,21 @@ class MedicalAgent(Agent):
             return {"required": False, "gaps": []}
         gaps, safe = [], [h for h in state["hospitals"] if not in_flood(pos(h), zones)]
 
-        def nearest(rows, wanted=None):
-            return choose(rows, wanted, lambda h: way(state, h)["cost"])
+        def best(rows, wanted=None):
+            return by_road(state, rows, wanted)
 
         bed = "icu_capacity" if sos["severity"] == "CRITICAL" else "available_beds"
         wanted = sos.get("ai", {}).get("hospital_id")
-        hospital = nearest(self.suitable(state, bed), wanted)
+        hospital = best(self.suitable(state, bed), wanted)
         if not hospital and bed == "icu_capacity":
-            bed, hospital = "available_beds", nearest(self.suitable(state), wanted)
+            bed, hospital = "available_beds", best(self.suitable(state), wanted)
             if hospital:
                 gaps.append("No ICU bed free, using a general bed")
         if not hospital:
             gaps.append("No hospital bed available outside the danger zone")
         ambulance = None
         if hospital:
-            ambulance = hospital if hospital["ambulances"] > 0 else nearest([h for h in safe if h["ambulances"] > 0])
+            ambulance = hospital if hospital["ambulances"] > 0 else best([h for h in safe if h["ambulances"] > 0])
         if not ambulance:
             gaps.append("No ambulance available")
         path = way(state, hospital) if hospital else None
@@ -157,7 +183,7 @@ class EvacuationAgent(Agent):
         people = 0 if sos["emergency_type"] == "SUPPLIES" else sos["people"] - (needs_hospital(sos) or stays)
         if people <= 0 or sos.get("ai", {}).get("no_shelter"):  # no_shelter: left out by an official
             return {"required": False, "people": 0, "gaps": []}
-        shelter = choose(self.suitable(state, people), sos.get("ai", {}).get("shelter_id"), lambda s: way(state, s)["cost"])
+        shelter = by_road(state, self.suitable(state, people), sos.get("ai", {}).get("shelter_id"))
         path = way(state, shelter) if shelter else None
         return {"required": True, "people": people,
                 "shelter": shelter and {"id": shelter["id"], "name": shelter["name"],
@@ -178,7 +204,7 @@ class ResourceAgent(Agent):
     def process(self, state):
         zones = state["zones"]
         safe = [h for h in state["hospitals"] if not in_flood(pos(h), zones)]
-        shortages = [f"{h['name']}: {label} {h[field]}" for h in safe for field, label, limit in (
+        shortages = [f"{h['name']}: {label} {h[field]}" for h in (nearest(state, safe) if state.get("sos") else safe) for field, label, limit in (
             ("available_beds", "beds", LOW_BEDS), ("medical_kits", "medical kits", LOW_KITS),
             ("ambulances", "ambulances", LOW_AMBULANCES)) if h[field] < limit]
         transfers = []
