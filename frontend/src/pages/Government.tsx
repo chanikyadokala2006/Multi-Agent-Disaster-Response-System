@@ -56,19 +56,26 @@ export default function Government() {
       {tab === 'Report' && <ReportPanel />}
       {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews extra={fromFile('news')} /><NewsList canJudge /></div><Alerts canExport /></div>}
       {tab === 'Audit trail' && <LogFeed />}
-      {tab === 'Testing' && <SimulationPanel />}
+      {tab === 'Testing' && <SimulationPanel active={!!testing} onDone={refresh} />}
     </>
   );
 }
 
-function SimulationPanel() {
+function SimulationPanel({ active, onDone }: { active: boolean; onDone: () => void }) {
   const { data: run, error, reload } = useData<Simulation | null>('/simulations/latest');
   const [pace, setPace] = useState(4);
   const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]>('FLOOD');
   const action = useAction();
   const running = run?.status === 'RUNNING';
+  const [ended, setEnded] = useState('');
+  const end = () => action.run(async () => {
+    const r = await request<{ numbers_restored: boolean; requests_kept: number }>('/simulations/end', 'POST');
+    setEnded(r.numbers_restored ? 'The test has ended. Its disaster, requests and closed roads are cleared, and the numbers are back to their start.'
+      : 'The test has ended and its own records are cleared. Real disasters and requests are kept, so hospital and shelter numbers were not changed.');
+  }).then(() => { reload(); onDone(); });
   const start = (e: FormEvent) => {
     e.preventDefault();
+    setEnded('');
     action.run(() => request('/simulations', 'POST', { seconds_per_step: pace, scenario })).then(reload);
   };
   return (
@@ -77,9 +84,11 @@ function SimulationPanel() {
         <Pick label="Disaster" value={scenario} options={SCENARIOS} onChange={setScenario} />
         <NumberField label="Seconds between events" value={pace} onChange={setPace} max={60} step={0.1} />
         <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start test</button>
+        {(running || active) && <button type="button" className="btn-danger" disabled={action.busy} onClick={end}>End test</button>}
       </form>
       <p>Plays an invented one-hour disaster to check that the agents, approvals and alerts work together. Every decision still needs you, on the Decisions page.</p>
-      <p className="dim">Starting again resets hospital, shelter and team numbers. The audit trail is kept.</p>
+      <p className="dim">The disaster stays after the last event, so that you can finish your decisions. <strong>End test</strong> stops the events and closes the test disaster with every request made for it. Starting and ending put hospital, shelter and team numbers back. The audit trail is kept.</p>
+      {ended && <p className="note note-ok" role="status">{ended}</p>}
       <ErrorNote text={error || action.error} />
       {!!run?.events.length && (
         <ol className="feed" reversed>

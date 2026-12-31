@@ -656,6 +656,11 @@ def start_simulation(body: StartSimulation, db: Db, user: Official):
     return workflow.as_dict(scenario.start(db, user, body.seconds_per_step, body.scenario))
 
 
+@router.post("/simulations/end")
+def end_simulation(db: Db, user: Official):
+    return scenario.end(db, user)
+
+
 @router.get("/simulations/latest")
 def latest_simulation(db: Db, _: Official):
     run = db.scalar(select(SimulationRun).order_by(SimulationRun.id.desc()).limit(1))

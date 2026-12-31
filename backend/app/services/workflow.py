@@ -584,6 +584,17 @@ def field_orders(db: Session) -> list[dict]:
     return rows
 
 
+def free_team(db: Session, sos_id: int) -> None:
+    """The team and the ambulance of an approved plan can be sent again."""
+    rec = db.scalars(select(Recommendation).filter_by(sos_request_id=sos_id, status="APPROVED", kind="SOS_RESPONSE")).one()
+    plan = json.loads(rec.content)
+    if plan["team"]:
+        db.get(RescueTeam, plan["team"]["id"], populate_existing=True).status = "AVAILABLE"
+    if plan["ambulance_from"]:
+        db.execute(update(Hospital).where(Hospital.id == plan["ambulance_from"]["id"])
+                   .values(ambulances=Hospital.ambulances + 1))
+
+
 def resolve_sos(db: Session, official: User, sos_id: int) -> SOSRequest:
     """The rescue is finished: free the team and the ambulance. Beds and shelter places stay in use."""
     with LOCK:
@@ -592,14 +603,7 @@ def resolve_sos(db: Session, official: User, sos_id: int) -> SOSRequest:
             raise LookupError("SOS request not found")
         if sos.status != "DISPATCHED":
             raise Conflict("Only a dispatched request can be marked resolved")
-        rec = db.scalars(select(Recommendation).filter_by(sos_request_id=sos_id, status="APPROVED",
-                                                                kind="SOS_RESPONSE")).one()
-        plan = json.loads(rec.content)
-        if plan["team"]:
-            db.get(RescueTeam, plan["team"]["id"], populate_existing=True).status = "AVAILABLE"
-        if plan["ambulance_from"]:
-            db.execute(update(Hospital).where(Hospital.id == plan["ambulance_from"]["id"])
-                       .values(ambulances=Hospital.ambulances + 1))
+        free_team(db, sos_id)
         sos.status = "RESOLVED"
         drop(db, "REDIRECT", None, sos_id)
         audit(db, "SOS_RESOLVED", {"sos_request_id": sos_id}, official)

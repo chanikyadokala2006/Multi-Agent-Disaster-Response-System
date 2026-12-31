@@ -131,16 +131,19 @@ def _fill_stocks(db: Session) -> None:
         db.execute(update(Shelter).where(Shelter.name == name, Shelter.start_values.is_(None)).values(water_l=litres, counted_at=now()))
 
 
+def _close_test_records(db: Session) -> None:
+    db.execute(update(Disaster).where(Disaster.simulated, Disaster.status == "ACTIVE").values(status="CLOSED"))
+    db.execute(update(RoadClosure).where(RoadClosure.simulated, RoadClosure.status == "CLOSED").values(status="REOPENED"))
+    db.execute(update(PublicMessage).where(PublicMessage.simulated, PublicMessage.status == "NEW").values(status="DISMISSED"))
+
+
 def _reset(db: Session) -> None:
     """Close the previous simulation and restore the starting capacities. History is kept."""
-    old = list(db.scalars(select(Disaster.id).where(Disaster.simulated, Disaster.status == "ACTIVE")))
     db.execute(update(SOSRequest).where(SOSRequest.status.in_(("RECEIVED", "UNDER_REVIEW", "DISPATCHED")))
                .values(status="CLOSED"))
     db.execute(update(Recommendation).where(Recommendation.status == "PENDING").values(status="SUPERSEDED"))
-    db.execute(update(Disaster).where(Disaster.id.in_(old)).values(status="CLOSED"))
     db.execute(update(RescueTeam).values(status="AVAILABLE"))
-    db.execute(update(RoadClosure).where(RoadClosure.simulated, RoadClosure.status == "CLOSED").values(status="REOPENED"))
-    db.execute(update(PublicMessage).where(PublicMessage.simulated, PublicMessage.status == "NEW").values(status="DISMISSED"))
+    _close_test_records(db)
     db.execute(update(RestockOrder).where(RestockOrder.status == "ORDERED").values(status="CANCELLED"))
     _fill_stocks(db)
     for name, _, _, beds, icu, ambulances, kits in HOSPITALS:
@@ -160,6 +163,7 @@ def _real_requests(db: Session) -> list[int]:
     tests = select(Disaster.id).where(Disaster.simulated)
     return list(db.scalars(select(SOSRequest.id).join(User, User.id == SOSRequest.user_id).where(
         SOSRequest.status.in_((*workflow.OPEN_SOS, "DISPATCHED")), User.email != SIM_EMAIL,
+        SOSRequest.id.not_in(select(PublicMessage.sos_request_id).where(PublicMessage.simulated, PublicMessage.sos_request_id.is_not(None))),
         or_(SOSRequest.disaster_id.is_(None), SOSRequest.disaster_id.not_in(tests))).order_by(SOSRequest.id)))
 
 
@@ -179,11 +183,54 @@ def start(db: Session, official: User, seconds_per_step: float, kind: str = "FLO
         workflow.audit(db, "SIMULATION_STARTED", {"run_id": run.id}, official)
         db.commit()
     global _player
+    _stop.clear()
     _player = threading.Thread(target=_play, args=(run.id, official.id, seconds_per_step, SCENARIOS[kind]), daemon=True)
     _player.start()
     return run
 
 
+def end(db: Session, official: User) -> dict:
+    """Stop the events and clear what the test left behind. Real disasters and requests are never touched."""
+    with _ending:
+        db.rollback()  # do not hold a view of the data while the last event is being saved
+        if db.scalar(select(SimulationRun.id).where(SimulationRun.status == "RUNNING")):
+            _stop.set()
+            if _player:
+                _player.join(30)  # an event is saved whole or not at all
+                if _player.is_alive():
+                    raise workflow.Conflict("The last event is still being worked on. Try again in a moment.")
+        with workflow.LOCK:
+            db.expire_all()
+            run = db.scalar(select(SimulationRun).order_by(SimulationRun.id.desc()).limit(1))
+            running = run is not None and run.status == "RUNNING"
+            if not running and not db.scalar(select(Disaster.id).where(Disaster.simulated, Disaster.status == "ACTIVE")):
+                raise workflow.Conflict("No test is active.")
+            if running:
+                run.status, run.finished_at = "STOPPED", now()
+            real = _real_requests(db)
+            mixed = bool(real) or db.scalar(select(Disaster.id).where(Disaster.status == "ACTIVE", Disaster.simulated.is_(False))) is not None
+            if mixed:  # the current numbers belong to real work too, so only the test's own records go
+                for sos in db.scalars(select(SOSRequest).where(
+                        SOSRequest.status.in_((*workflow.OPEN_SOS, "DISPATCHED")), SOSRequest.id.not_in(real))).all():
+                    if sos.status == "DISPATCHED":
+                        workflow.free_team(db, sos.id)
+                    sos.status = "CLOSED"
+                    db.execute(update(Recommendation).where(Recommendation.sos_request_id == sos.id, Recommendation.status == "PENDING")
+                               .values(status="SUPERSEDED"))
+                _close_test_records(db)
+            else:
+                _reset(db)
+            db.execute(update(Recommendation).where(Recommendation.status == "PENDING", Recommendation.disaster_id.in_(
+                select(Disaster.id).where(Disaster.simulated))).values(status="SUPERSEDED"))
+            workflow.audit(db, "SIMULATION_STOPPED", {"run_id": run and run.id, "numbers_restored": not mixed}, official)
+            if mixed:  # otherwise nothing is open, and the app is back at its start
+                workflow.replan(db, "The test was ended")
+            db.commit()
+    hub.publish("everything")
+    return {"numbers_restored": not mixed, "requests_kept": len(real)}
+
+
+_ending = threading.Lock()
 _stop = threading.Event()
 _player: threading.Thread | None = None
 

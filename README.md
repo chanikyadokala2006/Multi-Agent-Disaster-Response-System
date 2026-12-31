@@ -101,7 +101,8 @@ With an AI key, the text of imported requests, messages and news also goes to th
 6. Government: open another plan and press **Change this plan** to pick a different team or shelter. Then reject one. A reason is required and no alert is sent.
 7. Government: open **Messages** and paste a line such as `5 people stuck on the roof near Town Hall, please help`. The triage agent drafts a request, and you check it.
 8. Government: open **Disasters and roads**, close a road, and use **What if it grows?**
-9. Government: open **Report** for the situation report, and **Audit trail** to see who did what.
+9. Government: open **Testing** and press **End test** to stop the events and clear the test at any time.
+10. Government: open **Report** for the situation report, and **Audit trail** to see who did what.
 
 ## What each page does
 
