@@ -26,7 +26,7 @@ export type PlanOptions = Record<PlanPart, { id: number; name: string; distance_
 interface Named { id: number; name: string }
 export interface Plan {
   priority: Severity; score: number; score_parts: Record<string, number>; needs_boat: boolean;
-  team: (Named & { distance_km: number }) | null;
+  team: (Named & { distance_km: number; has_boat?: boolean }) | null;
   hospital: (Named & { bed_field: string }) | null; ambulance_from: Named | null; hospital_route: Route | null;
   shelter: Named | null; shelter_people: number; shelter_route: Route | null; kit_from: Named | null;
   shortages: string[]; gaps: string[]; ai?: AiAdvice; chosen_by_official?: (PlanPart | 'no_hospital' | 'no_shelter')[];

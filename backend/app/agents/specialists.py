@@ -107,6 +107,19 @@ class RescueAgent(Agent):
         boat = needs_boat(pos(state["sos"]), state["zones"])
         return [t for t in state["teams"] if t["status"] == "AVAILABLE" and (t["has_boat"] or not boat)]
 
+    @classmethod
+    def by_rules(cls, state):
+        """The nearest suitable team. On dry land a boat team counts as SPARE_BOAT_KM further away."""
+        here = pos(state["sos"])
+        spare = 0 if needs_boat(here, state["zones"]) else SPARE_BOAT_KM
+        return min(cls.suitable(state), key=lambda t: km(here, pos(t)) + (spare if t["has_boat"] else 0), default=None)
+
+    @classmethod
+    def boats_stay(cls, state) -> bool:
+        """True on dry land when a road team is near enough, so that boats stay free for water."""
+        team = cls.by_rules(state)
+        return bool(team) and not team["has_boat"]
+
     def process(self, state):
         sos, boat = state["sos"], needs_boat(pos(state["sos"]), state["zones"])
         parts = {f"severity {sos['severity']}": SEVERITY_POINTS[sos["severity"]],
@@ -120,8 +133,11 @@ class RescueAgent(Agent):
         if raised > 0:  # the AI team may raise a priority, never lower it
             parts["raised by the AI agents"] = raised
         score = min(100, sum(parts.values()))
-        team = choose(self.suitable(state), ai.get("team_id"),
-                      lambda t: km(pos(sos), pos(t)) + (SPARE_BOAT_KM if t["has_boat"] and not boat else 0))
+        team = self.by_rules(state)
+        wanted = next((t for t in self.suitable(state) if t["id"] == ai.get("team_id")), None)
+        # The AI may not spend a boat on dry land when a road team can go. An official may.
+        if wanted and not (wanted["has_boat"] and self.boats_stay(state) and not ai.get("team_by_official")):
+            team = wanted
         return {"score": score, "level": level_for(score), "score_parts": parts, "needs_boat": boat,
                 "team": team and {"id": team["id"], "name": team["name"], "has_boat": team["has_boat"],
                                   "distance_km": round(km(pos(sos), pos(team)), 2)},

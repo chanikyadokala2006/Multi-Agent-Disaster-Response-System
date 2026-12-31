@@ -37,6 +37,15 @@ def test_rescue_sends_a_boat_into_water_even_if_a_road_team_is_nearer():
     assert RescueAgent().process(state(zones=[]))["team"]["name"] == "Road"
 
 
+def test_the_ai_uses_a_boat_on_dry_land_only_if_no_road_team_is_near():
+    near_road, asks = state(zones=[], sos={"ai": {"team_id": 2}}), {"team_id": 2, "team_by_official": True}
+    assert RescueAgent().process(near_road)["team"]["name"] == "Road"
+    assert RescueAgent().process(state(zones=[], sos={"ai": asks}))["team"]["name"] == "Boat"
+    busy = [{**t, "status": "AVAILABLE" if t["has_boat"] else "DEPLOYED"} for t in state()["teams"]]
+    assert RescueAgent().process(state(zones=[], teams=busy))["team"]["name"] == "Boat"
+    assert RescueAgent().process(state(sos={"ai": {"team_id": 2}}))["team"]["name"] == "Boat"
+
+
 def test_rescue_reports_a_gap_when_no_boat_is_free():
     found = RescueAgent().process(state(teams=state()["teams"][:1]))
     assert found["team"] is None and "boat" in found["gaps"][0]

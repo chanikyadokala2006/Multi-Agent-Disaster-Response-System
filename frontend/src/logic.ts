@@ -36,7 +36,7 @@ export const isShort = (h: Hospital) => h.available_beds < 3 || h.medical_kits <
 /** The actions an approval would trigger, one plain sentence each. */
 export function planSteps(plan: Plan): string[] {
   const steps: string[] = [];
-  if (plan.team) steps.push(`Send ${plan.team.name}, ${plan.team.distance_km} km away${plan.needs_boat ? ', by boat' : ''}`);
+  if (plan.team) steps.push(`Send ${plan.team.name}, ${plan.team.distance_km} km away${plan.needs_boat ? ', by boat' : plan.team.has_boat ? ', by road without its boat' : ''}`);
   if (plan.ambulance_from) steps.push(`Send an ambulance from ${plan.ambulance_from.name}`);
   if (plan.hospital) steps.push(`Reserve ${plan.hospital.bed_field === 'icu_capacity' ? 'an ICU bed' : 'a bed'} at ${plan.hospital.name}`);
   if (plan.shelter && plan.shelter_route) {

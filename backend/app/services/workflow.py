@@ -126,7 +126,8 @@ def ai_review(db: Session, sos_id: int) -> dict:
 
 def sos_facts(db: Session, sos: SOSRequest) -> dict:
     """The request as the agents see it, with the choices of the AI team and, above those, of an official."""
-    return {**as_dict(sos), "ai": {**ai_review(db, sos.id).get("choices", {}), **json.loads(sos.official_choices)}}
+    official = json.loads(sos.official_choices)
+    return {**as_dict(sos), "ai": {**ai_review(db, sos.id).get("choices", {}), **official, "team_by_official": "team_id" in official}}
 
 
 CHOICES = {"team": "team_id", "hospital": "hospital_id", "shelter": "shelter_id", "kit_from": "kit_from_id"}

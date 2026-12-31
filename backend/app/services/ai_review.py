@@ -76,8 +76,10 @@ def refused(choices: dict, plan: dict, state: dict) -> list[str]:
         wanted = choices.get(field)
         if not wanted or (field == "kit_from_id" and plan[key] is None) or (plan[key] and plan[key]["id"] == wanted):
             continue
-        name = next((r["name"] for r in state[rows] if r["id"] == wanted), "an unknown place")
-        lines.append(f"{name} was suggested but not used, because it is not free, not safe or not needed")
+        row = next((r for r in state[rows] if r["id"] == wanted), {"name": "An unknown place"})
+        spare = key == "team" and row.get("has_boat") and row["status"] == "AVAILABLE" and plan["team"]
+        lines.append(f"{row['name']} was suggested but not used, because " + (
+            "this place needs no boat and a road team can go" if spare else "it is not free, not safe or not needed"))
     if "priority" in choices and LEVELS.index(choices["priority"]) < LEVELS.index(plan["priority"]):
         lines.append(f"A lower priority ({choices['priority'].lower()}) was suggested but not used")
     return lines

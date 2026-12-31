@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents import llm
 from app.agents.llm import Tool
-from app.agents.specialists import nearest, pos, way
+from app.agents.specialists import RescueAgent, nearest, pos, way
 from app.services.geo import in_flood, km, needs_boat
 
 LISTED = 12  # places in one answer of a tool, so that it fits the limits of a free AI plan
@@ -61,9 +61,9 @@ def _road(state, place):
 def team_tool(state):
     def run():
         sos, zones = state["sos"], state["zones"]
-        wet = needs_boat(pos(sos), zones)
+        wet, stay = needs_boat(pos(sos), zones), RescueAgent.boats_stay(state)
         return [{"team_id": t["id"], "name": t["name"], "boat": t["has_boat"], "free": t["status"] == "AVAILABLE",
-                 "can_reach": t["has_boat"] or not wet, "distance_km": round(km(pos(sos), pos(t)), 2)} for t in nearest(state, state["teams"], LISTED)]
+                 "can_reach": t["has_boat"] or not wet, **({"keep_for_water": True} if stay and t["has_boat"] else {}), "distance_km": round(km(pos(sos), pos(t)), 2)} for t in nearest(state, state["teams"], LISTED)]
     return Tool("list_rescue_teams", "Rescue teams with distance to this request, whether free and whether they can reach it.", run)
 
 
@@ -96,7 +96,7 @@ NONE = "Use 0 if none is suitable."
 SPECIALISTS = {
     "RescueAgent": dict(
         job="You are the rescue specialist. Judge how urgent this request is from the message, and choose the best rescue team. "
-            "Only a free team that can reach the place is suitable. Think about who else needs the same team.",
+            "Only a free team that can reach the place is suitable. Never choose a team marked keep_for_water. Think about who else needs the same team.",
         tools=(team_tool, waiting_tool),
         answer={"team_id": {**NUMBER, "description": NONE}, "priority": {**TEXT, "enum": LEVELS},
                 "reason": {**TEXT, "description": "Why, in one or two sentences."}}),
