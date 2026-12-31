@@ -134,7 +134,47 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 
 Road data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright).
 
-Citizen names, notes and locations are never sent to these three services. The AI service, if you turn it on, gets the request text as described above. The browser does load map pictures from OpenStreetMap.
+Citizen names, notes and locations are never sent to these three services. The AI service, if you turn it on, gets the request text as described above. The browser loads map pictures from OpenStreetMap and fonts from Google.
+
+## Services and software: free, open source and paid
+
+Checked on 31 December 2026. Prices and limits change, so follow the links before you rely on them.
+
+**The app pays for nothing today.** It runs on your computer, and the only service with a paid plan that it uses is Groq, on its free plan.
+
+### Used now: online services
+
+| Service | Used for | Cost | Open source? |
+|---|---|---|---|
+| [Groq](https://console.groq.com/docs/models) | Runs the AI models. Optional, needs a key | Free plan with daily limits. Paid plans charge for use | The service is not. The models are open: GPT-OSS 120B and 20B, and Qwen3.8 27B (Apache 2.0) |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map pictures, roads, example hospitals and schools | Free, with credit to OpenStreetMap | Open data (ODbL) |
+| [Overpass API](https://overpass.private.coffee/) | Downloads new road data, only when you run the script | Free | Yes |
+| [Open-Meteo](https://open-meteo.com/en/terms) | Rain forecast | Free for non-commercial use, under 10,000 calls a day. Commercial use is paid | Yes, and the data is CC BY 4.0 |
+| [GDACS](https://www.gdacs.org/) | Disaster news feed | Free | Public feed |
+| [Google Fonts](https://fonts.google.com/) | Fonts of the website | Free | The fonts are |
+| [GitHub](https://github.com/pricing) | Stores the code and runs the tests | Free for this public repository | No |
+
+### Used now: open source software (all free)
+
+| Part | Software |
+|---|---|
+| AI agents | LangGraph |
+| Server | Python, FastAPI, Uvicorn, websockets, HTTPX, defusedxml |
+| Data | SQLite, SQLAlchemy, Alembic, openpyxl for Excel files. With Docker: PostgreSQL and PostGIS |
+| Website | React, TypeScript, Vite, Leaflet, Lucide icons |
+| Tests | pytest, Vitest, Testing Library, jsdom |
+
+### Possible later (not used and not decided)
+
+| What for | Option | Cost | Open source? |
+|---|---|---|---|
+| More AI calls each day | Groq paid plan with GPT-OSS 120B | Paid. Listed at $0.33 for a million tokens in and $0.71 out | Only the model |
+| AI from another company | Google Gemini. The setting `AI_PROVIDER=gemini` exists, but has not been tried with a real key | Has its own limits and prices | No |
+| Putting the app online | A rented server, a web address, and Nginx with HTTPS | Server and address are paid. Nginx is free | Nginx is |
+| Many records and users | PostgreSQL and PostGIS on that server | Free to run yourself, paid if a company runs it for you | Yes |
+| Several server processes | Redis or Valkey, to share live updates. The app needs code changes for this | Free to run yourself | Yes |
+| Roads for a larger area | OSRM or GraphHopper | Free to run yourself. GraphHopper also sells a hosted service | Yes |
+| Real text messages | An SMS company such as Twilio or MSG91. In India the sender must also [register on a DLT portal](https://productgrowth.in/insights/consumer/sms-dlt-registration-india/) | Paid for each message, plus registration | No |
 
 ## Settings
 
