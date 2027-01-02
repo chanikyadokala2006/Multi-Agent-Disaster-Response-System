@@ -83,3 +83,14 @@ it('never says that the AI agrees when it does not, and offers to leave the hosp
   fireEvent.click(button('Leave out the hospital and ambulance'));
   await waitFor(() => expect(send.mock.calls.some(([url, o]) => url.endsWith('/9/change') && o.body === '{"hospital":0}')).toBe(true));
 });
+
+it('blocks the decision while another official is handling it', () => {
+  const view = render(<DecisionDetail rec={rec([])} all={[]} onDone={() => {}} onClaim={() => {}} claim={{ name: 'Ravi', mine: false, seconds_left: 50 }} />);
+  expect(screen.getByRole('status').textContent).toContain('Being handled by Ravi');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Duplicate request' } });
+  expect([button('Approve').disabled, button('Reject').disabled]).toEqual([true, true]);
+  expect(screen.queryByRole('button', { name: 'Change this plan' })).toBeNull();
+  view.rerender(<DecisionDetail rec={rec([])} all={[]} onDone={() => {}} onClaim={() => {}} />); // the two minutes are over
+  expect(button('Approve').disabled).toBe(false);
+  expect(button('Handle this')).toBeTruthy();
+});

@@ -2,10 +2,24 @@ export type Role = 'GOVERNMENT' | 'MEDICAL' | 'CITIZEN' | 'NEWS';
 export type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type Point = [number, number];
 
-export interface Session { token: string; name: string; role: Role }
+export interface Session { token: string; name: string; role: Role; admin?: boolean }
+export interface Official { id: number; name: string; email: string; admin: boolean }
+/** An official is handling this decision. It goes back to the list when the time is over. */
+export interface Claim { name: string; mine: boolean; seconds_left: number }
 export interface Disaster {
   id: number; type: string; severity: Severity; lat: number; lon: number; status: string;
   radius_km: number; water_level_m: number; magnitude: number; simulated: boolean;
+  area_known: boolean; confirmed: boolean; // both false when the app has just found it by itself
+}
+/** Signs of a disaster in the outside sources. */
+export interface Detected {
+  id: number; type: string; status: string; severity: Severity; headline: string; signs_now: boolean; simulated: boolean; disaster_id: number | null;
+  signs: { source: string; text: string; url: string | null }[];
+  suggested_area: { lat: number; lon: number; radius_km: number; calls: number } | null;
+}
+export interface Detection {
+  minutes: number; checked_at: string | null; watching: Detected[]; recorded: Detected[];
+  sources: { name: string; watches: string; ok: boolean | null; text: string }[];
 }
 export interface Hospital {
   id: number; name: string; lat: number; lon: number;
@@ -26,7 +40,7 @@ export type PlanOptions = Record<PlanPart, { id: number; name: string; distance_
 interface Named { id: number; name: string }
 export interface Plan {
   priority: Severity; score: number; score_parts: Record<string, number>; needs_boat: boolean;
-  team: (Named & { distance_km: number }) | null;
+  team: (Named & { distance_km: number; has_boat?: boolean }) | null;
   hospital: (Named & { bed_field: string }) | null; ambulance_from: Named | null; hospital_route: Route | null;
   shelter: Named | null; shelter_people: number; shelter_route: Route | null; kit_from: Named | null;
   shortages: string[]; gaps: string[]; ai?: AiAdvice; chosen_by_official?: (PlanPart | 'no_hospital' | 'no_shelter')[];
@@ -81,10 +95,9 @@ export interface AiStatus {
 export interface Overview {
   brief: { level: 'critical' | 'high'; text: string }[]; decided_24h: number; median_decision_seconds: number | null;
 }
-export interface Weather { rain_24h_mm: number; source: string; fetched_at: string }
 export interface NewsRefresh { items_read: number; added: number; keywords: string[]; failed: string[] }
 export interface RoadMap { source: string; lines: [Point, Point][] }
-interface RecBase { id: number; sos_request_id: number | null; disaster_id: number | null; status: string; created_at: string }
+interface RecBase { id: number; sos_request_id: number | null; disaster_id: number | null; status: string; created_at: string; claim?: Claim | null }
 export type Recommendation = RecBase & (
   | { kind: 'SOS_RESPONSE'; content: Plan }
   | { kind: 'REDIRECT'; content: Redirect }
@@ -96,5 +109,16 @@ export interface News { id: number; source: string; content: string; verificatio
 export interface AuditEntry { id: number; who: string; action: string; details: string; timestamp: string }
 export interface Simulation {
   id: number; status: string; scenario: string; total_events: number;
-  events: { id: number; sim_minute: number; description: string }[];
+  events: { id: number; sim_minute: number; description: string; time: string | null; real: boolean; source: string | null; url: string | null; note: string }[];
 }
+
+export type ImportKind = 'hospitals' | 'shelters' | 'teams' | 'disasters' | 'closures' | 'requests' | 'messages' | 'news';
+export interface ImportGuide {
+  kinds: Record<ImportKind, { limit: number; fields: { name: string; label: string; needed: boolean; example: string | number; choices: string[] }[] }>;
+  places: Record<'hospitals' | 'shelters' | 'teams', { total: number; sample: number }>;
+}
+export interface FileCheck {
+  rows: number; ready: number; new: number; updated: number; bad: number; problems: { row: number; text: string }[];
+  columns: { column: string; field: string }[]; unused: string[]; defaults: { field: string; value: string | number; new: number; all: number }[]; sample: Record<string, string | number>[];
+}
+export interface ImportResult { kind: ImportKind; file: string; saved: number; updated: number; removed: number; skipped: number }

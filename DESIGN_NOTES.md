@@ -6,20 +6,20 @@
 |---|---|---|
 | FR-01 Login and roles | Built | Four roles, checked on the server. Public sign-up creates citizens only. |
 | FR-02 Dashboards by role | Built | The government screen opens on a briefing and one ranked list of decisions. |
-| FR-03 Disaster records | Built | Create, update, close. |
+| FR-03 Disaster records | Built | Found automatically from four public sources. Officials confirm, update and close, or add one by hand as a backup. |
 | FR-04 SOS requests | Built | |
 | FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals, rescue teams and closed roads. |
 | FR-06 Hospital capacity | Built | Beds, ICU, ambulances, medical kits and fuel. |
 | FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
-| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Uses the rain forecast for real floods and cyclones. |
+| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Measured rain, wind or shaking counts if it points to something worse. Uses the rain forecast for real floods and cyclones. |
 | FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. Avoids closed roads. One-way streets are ignored. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
 | FR-12 News checking | Partly | Pattern rules check water level, magnitude, flooded, collapsed, on fire and full claims. With a key, an AI agent also reads the report. It cannot overturn a conflict that the rules found. Reads public feeds. |
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
-| FR-15 Approval | Built | The official can approve, change or reject. |
-| FR-16 Simulation | Built | Flood, earthquake and wildfire scenarios with saved timelines. It is a testing tool on its own tab, not the main feature. |
+| FR-15 Approval | Built | The official can approve, change or reject. Several officials share one list. |
+| FR-16 Simulation | Built | Replays of Cyclone Hudhud and the Cyclone Gulab floods, and invented flood, earthquake and wildfire stories, with saved timelines. It is a testing tool on its own tab, not the main feature. |
 | FR-17 Audit trail | Built | |
 
 ## Objectives from the project introduction and the review slides
@@ -27,12 +27,12 @@
 | Asked for | Status | How it works here |
 |---|---|---|
 | Situation reports for decision-makers | Built | **Report** page, from live records and fixed sentences. Print it or save it as text. |
-| Predict the effect before the peak | Partly | **What if it grows?** works out which hospitals, shelters, roads and plans a bigger disaster would hit. The official chooses the size; it does not forecast the disaster itself. |
+| Predict the effect before the peak | Partly | **What if it grows?** works out which hospitals, shelters, roads and plans a bigger disaster would hit. The official chooses the size; it does not forecast the disaster itself. Automatic detection can record a cyclone before it arrives: in the replay, Hudhud about a day before. |
 | Roadblocks and rerouting | Built | An official closes a road. All plans avoid it, and people already on their way get a new route after approval. |
 | Turn messages into categorised requests | Built | A triage agent drafts, an official confirms. The rules read English; with an AI key other languages work too. Messages are pasted in, because no SMS or social media service is connected. |
 | Forecast when supplies run out | Built | Water, fuel and medical kits. The resource agent recommends an order below 24 hours. |
 | Officials can review, modify or authorise | Built | **Change this plan** offers only free, safe options. The changed plan still needs approval. |
-| Flood, fire and earthquake scenarios | Built | |
+| Flood, fire and earthquake scenarios | Built | Two more scenarios replay real disasters. Every event is marked real or invented. See `REAL_EVENTS.md`. |
 | Alerts for citizens and field teams | Built | Citizens get alerts. Teams, hospitals and shelters see their orders on the Medical dashboard. |
 | Common Alerting Protocol | Built as a file | CAP 1.2 download for public alerts, always marked Test or Exercise. Nothing is sent. Not checked with an outside validator. |
 | Evaluation measures | Partly | The report shows planning time, decision time, approvals, changes and known gaps. |
@@ -55,6 +55,13 @@
 14. **Requests made from messages** belong to a "Public messages" account that nobody can log in to. The official answer is shown on the Messages page to send back by hand.
 15. **Tests and real requests.** A test scenario refuses to start while a real request is open, because it would close it.
 16. **Covered area.** Requests are accepted inside a box of about 27 by 34 km around Visakhapatnam, shown as a dashed line. Hospitals, shelters and roads outside it are unknown to the app, so a plan there would be wrong.
+17. **Data from files.** A file is checked as a whole and saved in one step, or not at all. Rows with problems are left out only if the official ticks that. Missing numbers become 0 with a warning, never an invented value. All hospitals, shelters or teams cannot be replaced while a team is on its way. A test scenario puts imported places back to the numbers in their file.
+18. **Many places.** With more than 25 suitable places, the agents compare routes to the 25 nearest in a straight line. The AI agents see the 12 nearest.
+19. **Several officials.** One official would become the bottleneck, so officials share one list and claim requests. Splitting the requests equally or by area was not chosen, because requests get stuck when one official is away or one area is hit hardest. A claim lasts two minutes, which is a guess. It is a short hold in memory and is not in the audit trail; the decision itself is, with the official's name. A page that only stands open claims nothing. A request that nobody has claimed can still be decided directly.
+20. **Admin.** Chapter 3 has no admin role, so the admin is a government official with one extra right. Removing access keeps the account, because past decisions point to it. There is no page for changing a password yet.
+21. **Finding disasters.** The design names no source. The WatchAgent, which is an addition to the agents in Chapter 4, uses four that are free and need no key. It records a disaster when a strong value is measured or two sources agree. The limits for rain and wind are those of the India Meteorological Department. Expected shaking uses a published formula (Allen, Wald and Worden, 2012) that was made for other kinds of ground. The distances of 300 and 500 km for cyclones and 30 km for fires are guesses.
+22. **A found disaster has no place yet.** The sources describe the whole city. Treating all of it as dangerous would rule out every hospital and shelter, so a found disaster has no danger area until an official marks one. It closes nothing until then, and citizens see it only after an official confirms it.
+23. **Fires from satellites.** NASA FIRMS would show smaller fires, but it needs a key, and the steel plant and the refinery in the city could look like fires. It is not used.
 
 ## Differences from Chapter 3
 
@@ -84,9 +91,17 @@
 - An AI agent for the severity of a disaster and for supply forecasts. Those still use fixed rules.
 - A measurement of how good the AI agents' advice is. The automatic tests use a scripted model, so they check the program, not the quality of a real model.
 - Receiving or sending text messages, or phone notifications. Messages are pasted in and alerts appear inside the app.
-- Water sensors or other live measurements. An official types the water level.
+- Water sensors. Rain, wind and earthquakes are read live, but an official types the water level.
 - The app must run as a single server process.
 
 ## What changed from the first version
 
 The first version was a dashboard with simulated vehicles, no login, no database and no approval step. Its look, folder layout, ports and Docker files were kept. Automatic dispatch was removed because it breaks NFR-10. Unused packages were removed, the frontend was moved to TypeScript as Chapter 3 says, and Docker now starts the development website instead of an Nginx image on a port that was not mapped.
+
+## Look and layout
+
+- The app uses its own React components and one plain CSS file, `frontend/src/index.css`. There is no component library.
+- All colours are named at the top of that file, once for light and once for dark. Light is the default because it is easier to read on a projector.
+- Red means critical, amber means attention, green means fine or approve. Blue is for things you can press. Each status also has a word or letter, so nobody has to rely on colour.
+- The font is Public Sans, which was made for government websites. It is part of the app, so it also works without internet.
+- The street map on the login page is made from the same OpenStreetMap roads that the agents use. The route on it is an example.

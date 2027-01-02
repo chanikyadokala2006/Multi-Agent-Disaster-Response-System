@@ -42,6 +42,13 @@ def performance(db: Session, hours: int = 24) -> dict:
             "replaced_by_agents": status["SUPERSEDED"]}
 
 
+LISTED = 20
+
+
+def _more(rows: list) -> list[str]:
+    return [f"And {len(rows) - LISTED} more."] if len(rows) > LISTED else []
+
+
 def _s(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
@@ -61,17 +68,18 @@ def build(db: Session) -> dict:
     free = sum(t["status"] == "AVAILABLE" for t in state["teams"])
     sections = [
         ("Disasters", [f"{z['type'].capitalize()} #{z['id']}{' (test data)' if z['simulated'] else ''}: {z['severity'].lower()} severity, "
-                       f"{strength(z)}radius {z['radius_km']} km." for z in state["zones"]] or ["No active disaster."]),
+                       + (f"{strength(z)}radius {z['radius_km']} km." if z["area_known"] else "danger area not marked yet.")
+                       + ("" if z["confirmed"] else " Found automatically, not confirmed by an official.") for z in state["disasters"]] or ["No active disaster."]),
         ("What matters now", [line["text"] for line in brief] or ["Nothing is waiting for a decision."]),
         ("Requests", [f"{_s(len(waiting), 'request waits', 'requests wait')} for a decision, covering {sum(r.people for r in waiting)} people.",
                       f"{_s(len(sent), 'response is', 'responses are')} on the way, covering {sum(r.people for r in sent)} people.",
                       *([f"{_s(messages, 'public message has', 'public messages have')} not been handled."] if messages else [])]),
         ("Rescue teams", [f"{free} of {len(state['teams'])} teams are free: "
-                          f"{', '.join(t['name'] for t in state['teams'] if t['status'] == 'AVAILABLE') or 'none'}."]),
+                          f"{', '.join(t['name'] for t in state['teams'] if t['status'] == 'AVAILABLE') if free <= LISTED else 'too many to list'}."]),
         ("Hospitals", [f"{h['name']}: {'inside a danger zone, not used. ' if unsafe(h) else ''}free beds {h['available_beds']}, free ICU beds {h['icu_capacity']}, "
-                       f"free ambulances {h['ambulances']}, medical kits {h['medical_kits']}." for h in state["hospitals"]]),
+                       f"free ambulances {h['ambulances']}, medical kits {h['medical_kits']}." for h in state["hospitals"][:LISTED]] + _more(state["hospitals"])),
         ("Shelters", [f"{s['name']}: {'inside a danger zone, not used. ' if unsafe(s) else ''}{s['occupancy']} people inside, "
-                      f"{s['capacity'] - s['occupancy']} of {s['capacity']} places free." for s in state["shelters"]]),
+                      f"{s['capacity'] - s['occupancy']} of {s['capacity']} places free." for s in state["shelters"][:LISTED]] + _more(state["shelters"])),
         ("Supplies that run out first", [f"{f['item'].capitalize()} at {f['place']}: {f['left']} {f['unit']} left, about {f['hours_left']} hours."
                                          for f in supplies.forecast(state)[:4] if f["hours_left"] is not None]
          + [f"On order: {o.amount} {supplies.UNITS[o.item]} for {o.place}." for o in ordered]),

@@ -51,5 +51,11 @@ def user_for_token(db: Session, token: str) -> User | None:
     return db.get(User, found.user_id) if expires > now() else None
 
 
+def remove_access(db: Session, user: User) -> None:
+    """The account stays, because past decisions point to it, but nobody can log in to it."""
+    user.password_hash = "!"
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+
+
 def close_session(db: Session, token: str) -> None:
     db.execute(delete(LoginSession).where(LoginSession.token_hash == _digest(token)))

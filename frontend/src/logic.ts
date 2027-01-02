@@ -1,4 +1,4 @@
-import type { AiStatus, Hospital, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
+import type { AiStatus, Claim, Hospital, ImportKind, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -9,6 +9,16 @@ export const words = (code: string) => {
   const text = code.replace(/_/g, ' ').toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
+
+/** Details that were saved as data, such as {"kind": "SOS_RESPONSE", "disaster_id": null}, as plain text. Empty values are left out. */
+export function readable(details: string): string {
+  let data: unknown;
+  try { data = JSON.parse(details); } catch { return details; }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return details;
+  const text = (v: unknown): string => (Array.isArray(v) ? v.map(text).join(', ') : typeof v === 'object' && v ? JSON.stringify(v) : /^[A-Z]+(_[A-Z]+)*$/.test(String(v)) ? words(String(v)).replace(/\bsos\b/gi, 'SOS') : String(v));
+  return Object.entries(data).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
+    .map(([k, v]) => `${words(k).replace(/\b(id|sos)\b/gi, (w) => w.toUpperCase())}: ${text(v)}`).join('. ');
+}
 
 /** The time, with the day in front when it was not today. */
 export const time = (iso: string) => {
@@ -22,7 +32,8 @@ export const inArea = ([lat, lon]: Point, area?: Situation['area']) =>
   !area || (lat >= area[0] && lat <= area[2] && lon >= area[1] && lon <= area[3]);
 
 /** The size of a disaster in the measure that fits its type. */
-export function disasterSize(d: { type: string; water_level_m: number; magnitude: number; radius_km: number }): string {
+export function disasterSize(d: { type: string; water_level_m: number; magnitude: number; radius_km: number; area_known?: boolean }): string {
+  if (d.area_known === false) return 'danger area not marked yet';
   const strength = d.type === 'EARTHQUAKE' ? `magnitude ${d.magnitude}, ` : d.type === 'WILDFIRE' ? '' : `water ${d.water_level_m} m, `;
   return `${strength}${d.radius_km} km around the centre`;
 }
@@ -36,7 +47,7 @@ export const isShort = (h: Hospital) => h.available_beds < 3 || h.medical_kits <
 /** The actions an approval would trigger, one plain sentence each. */
 export function planSteps(plan: Plan): string[] {
   const steps: string[] = [];
-  if (plan.team) steps.push(`Send ${plan.team.name}, ${plan.team.distance_km} km away${plan.needs_boat ? ', by boat' : ''}`);
+  if (plan.team) steps.push(`Send ${plan.team.name}, ${plan.team.distance_km} km away${plan.needs_boat ? ', by boat' : plan.team.has_boat ? ', by road without its boat' : ''}`);
   if (plan.ambulance_from) steps.push(`Send an ambulance from ${plan.ambulance_from.name}`);
   if (plan.hospital) steps.push(`Reserve ${plan.hospital.bed_field === 'icu_capacity' ? 'an ICU bed' : 'a bed'} at ${plan.hospital.name}`);
   if (plan.shelter && plan.shelter_route) {
@@ -63,6 +74,17 @@ export function redirectSteps(r: Redirect): string[] {
 
 /** The same decision keeps its key when the agents replace the plan, so the official does not lose their place. */
 export const recKey = (rec: Recommendation) => `${rec.kind}-${rec.sos_request_id ?? rec.disaster_id ?? 'all'}`;
+
+/** The claim as it stands `passed` seconds after the server sent it, or nothing when its time is over. */
+export function claimNow(rec: Recommendation | undefined, passed: number): Claim | undefined {
+  const left = rec?.claim ? rec.claim.seconds_left - Math.max(0, passed) : 0;
+  return left > 0 ? { ...rec!.claim!, seconds_left: left } : undefined;
+}
+
+/** What to open: the official's own choice, else what they already handle, else the most urgent one that nobody handles. */
+export function toOpen(list: Recommendation[], chosen: string, claimOf: (r: Recommendation) => Claim | undefined): Recommendation | undefined {
+  return list.find((r) => recKey(r) === chosen) ?? list.find((r) => claimOf(r)?.mine) ?? list.find((r) => !claimOf(r)) ?? list[0];
+}
 
 export function recTitle(rec: Recommendation, sos?: Sos): string {
   if (rec.kind === 'REDIRECT') return `SOS #${rec.sos_request_id}: new route or place needed`;
@@ -161,3 +183,26 @@ export function explain(finding: object): [string, string][] {
     .filter(([, v]) => !(Array.isArray(v) && v.length === 0))
     .map(([k, v]) => [words(k), show(v)]);
 }
+
+interface Name { one: string; more: string }
+export const KINDS: Record<ImportKind, Name & { title: string }> = {
+  hospitals: { title: 'Hospitals', one: 'hospital', more: 'hospitals' },
+  shelters: { title: 'Shelters', one: 'shelter', more: 'shelters' },
+  teams: { title: 'Rescue teams', one: 'rescue team', more: 'rescue teams' },
+  requests: { title: 'SOS requests', one: 'SOS request', more: 'SOS requests' },
+  messages: { title: 'Public messages', one: 'message', more: 'messages' },
+  news: { title: 'News reports', one: 'news report', more: 'news reports' },
+  disasters: { title: 'Disasters', one: 'disaster', more: 'disasters' },
+  closures: { title: 'Closed roads', one: 'closed road', more: 'closed roads' },
+};
+export const count = (n: number, name: Name) => `${n} ${n === 1 ? name.one : name.more}`;
+
+/** The button names exactly what will happen. */
+export const importButton = (kind: ImportKind, rows: number, removed: number) =>
+  (removed ? `Remove ${removed} and save ${count(rows, KINDS[kind])}` : `Save ${count(rows, KINDS[kind])}`);
+
+/** The rows with every searched word in their text. */
+export const matching = <T,>(rows: T[], text: (row: T) => string, search: string): T[] => {
+  const wanted = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return wanted.length ? rows.filter((r) => { const t = text(r).toLowerCase(); return wanted.every((w) => t.includes(w)); }) : rows;
+};

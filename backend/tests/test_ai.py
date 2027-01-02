@@ -346,3 +346,18 @@ def test_a_summary_with_an_invented_team_is_dropped():
     assert ai_review.names_fit("Send Boat Team 1 to the person. Reserve a bed at Hilltop Hospital.", plan)
     assert not ai_review.names_fit("Keep patient in safe zone. Team: Medical Team.", plan)
     assert not ai_review.names_fit("Send Boat Team 2.", plan)
+
+
+def test_the_ai_cannot_spend_a_boat_after_an_earthquake(client, gov, send_sos, plans, service):
+    """Reported by a user: SOS #1 of the earthquake test got Boat Team 2, although Road Team 2 could go."""
+    client.post("/api/disasters", json={"type": "EARTHQUAKE", "severity": "MEDIUM", "lat": 17.722, "lon": 83.292, "radius_km": 1.6, "magnitude": 5.8}, headers=gov)
+    send_sos(lat=17.7215, lon=83.2905, emergency_type="TRAPPED", people=4, note="Building collapsed, people under the rubble")
+    service.advice.update(team_id=2)
+    assert ai_review.review_sos()
+    plan = plans()[0]["content"]
+    assert plan["team"]["name"] == "Road Team 2" and not plan["needs_boat"]
+    assert plan["ai"]["refused"][0] == "Boat Team 2 was suggested but not used, because this place needs no boat and a road team can go"
+    assert plan["ai"]["summary"] == "", "advice that names the refused team is not shown"
+    # an official may still decide otherwise
+    client.post(f"/api/recommendations/{plans()[0]['id']}/change", json={"team": 2}, headers=gov)
+    assert plans()[0]["content"]["team"]["name"] == "Boat Team 2"

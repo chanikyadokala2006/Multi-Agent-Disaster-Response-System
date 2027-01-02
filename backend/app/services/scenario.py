@@ -1,18 +1,21 @@
 """Seed data and the controlled test scenarios. Every place, number and message here is simulated.
+The two scenarios that replay real disasters are in real_events.py.
 
 Places are invented but stand next to real roads, so that routes on the real map make sense.
 """
+import json
 import threading
+from datetime import datetime, timezone
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models.tables import (Disaster, Hospital, NewsReport, PublicMessage, Recommendation, RescueTeam, RestockOrder,
+from app.models.tables import (Detection, Disaster, Hospital, NewsReport, PublicMessage, Recommendation, RescueTeam, RestockOrder,
                                RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import hash_password
-from app.services import messages, workflow
+from app.services import detector, messages, real_events, workflow
 from app.services.realtime import hub
 
 HOSPITALS = [  # name, lat, lon, beds, ICU, ambulances, kits
@@ -63,7 +66,8 @@ FLOOD_TIMELINE = [  # (simulated minute, action, data)
 ]
 
 EARTHQUAKE_TIMELINE = [
-    (0, "start", dict(type="EARTHQUAKE", severity="MEDIUM", lat=17.722, lon=83.292, radius_km=1.6, water_level_m=0, magnitude=5.8)),
+    (0, "observe", dict(quakes=[dict(magnitude=5.8, depth_km=10, lat=17.722, lon=83.292, time=datetime(2000, 1, 1, tzinfo=timezone.utc))])),
+    (1, "start", dict(type="EARTHQUAKE", severity="MEDIUM", lat=17.722, lon=83.292, radius_km=1.6, water_level_m=0, magnitude=5.8)),
     (2, "news", dict(source="District Control Room", content="Earthquake of magnitude 5.8 felt across the city.")),
     (4, *_sos(17.7215, 83.2905, "TRAPPED", "CRITICAL", 4, "Building collapsed, people under the rubble")),
     (6, "message", dict(channel="SMS", content="Please help, 3 people injured and bleeding near Eastgate Hospital, wall fell down")),
@@ -95,53 +99,86 @@ FIRE_TIMELINE = [
     (36, *_sos(17.7400, 83.2480, "TRAPPED", "HIGH", 3, "Car stopped on the hill road, fire below us")),
     (40, *_sos(17.7350, 83.2600, "SUPPLIES", "LOW", 10, "Need masks and first aid")),
 ]
-SCENARIOS = {"FLOOD": FLOOD_TIMELINE, "EARTHQUAKE": EARTHQUAKE_TIMELINE, "WILDFIRE": FIRE_TIMELINE}
+
+
+def _steps(events: list[real_events.Event]) -> list[tuple]:
+    """A real timeline in the same form as the written ones, in minutes since its first event."""
+    return [(int((e.when - events[0].when).total_seconds() // 60), e.action, e.data) for e in events]
+
+
+REAL = {"HUDHUD_2014": real_events.HUDHUD, "GULAB_2021": real_events.GULAB}
+SCENARIOS = {**{kind: _steps(events) for kind, events in REAL.items()},
+             "FLOOD": FLOOD_TIMELINE, "EARTHQUAKE": EARTHQUAKE_TIMELINE, "WILDFIRE": FIRE_TIMELINE}
+
+
+def label(kind: str, index: int) -> dict:
+    """Says whether an event of a scenario is real or invented, and where it comes from."""
+    events = REAL.get(kind, ())
+    return events[index].label() if index < len(events) else real_events.INVENTED
 
 
 def seed(db: Session) -> None:
     if not db.scalar(select(User.id).limit(1)):
         for name, email, role in ACCOUNTS:
-            db.add(User(name=name, email=email, role=role, password_hash=hash_password(settings.DEMO_PASSWORD)))
+            db.add(User(name=name, email=email, role=role, password_hash=hash_password(settings.DEMO_PASSWORD),
+                        is_admin=role == "GOVERNMENT"))
         db.add(User(name="Simulated citizens", email=SIM_EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(User.id).where(User.email == messages.SENDER_EMAIL)):
         db.add(User(name="Public messages", email=messages.SENDER_EMAIL, role="CITIZEN", password_hash="!"))
+    if not db.scalar(select(User.id).where(User.email == detector.EMAIL)):
+        db.add(User(name="Automatic detection", email=detector.EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(Hospital.id).limit(1)):
-        for row in HOSPITALS:
-            db.add(Hospital(**dict(zip(("name", "lat", "lon", "available_beds", "icu_capacity", "ambulances",
-                                        "medical_kits"), row))))
-        for row in SHELTERS:
-            db.add(Shelter(**dict(zip(("name", "lat", "lon", "capacity", "occupancy"), row))))
-        for row in TEAMS:
-            db.add(RescueTeam(**dict(zip(("name", "lat", "lon", "has_boat"), row))))
-        db.flush()
-        _fill_stocks(db)
+        add_places(db)
     db.commit()
+
+
+def add_places(db: Session) -> None:
+    """The invented sample data. Imported files can replace it, see importer.py."""
+    for row in HOSPITALS:
+        db.add(Hospital(**dict(zip(("name", "lat", "lon", "available_beds", "icu_capacity", "ambulances",
+                                    "medical_kits"), row))))
+    for row in SHELTERS:
+        db.add(Shelter(**dict(zip(("name", "lat", "lon", "capacity", "occupancy"), row))))
+    for row in TEAMS:
+        db.add(RescueTeam(**dict(zip(("name", "lat", "lon", "has_boat"), row))))
+    db.flush()
+    _fill_stocks(db)
 
 
 def _fill_stocks(db: Session) -> None:
     for name, litres in FUEL.items():
-        db.execute(update(Hospital).where(Hospital.name == name).values(fuel_l=litres, counted_at=now()))
+        db.execute(update(Hospital).where(Hospital.name == name, Hospital.start_values.is_(None)).values(fuel_l=litres, counted_at=now()))
     for name, litres in WATER.items():
-        db.execute(update(Shelter).where(Shelter.name == name).values(water_l=litres, counted_at=now()))
+        db.execute(update(Shelter).where(Shelter.name == name, Shelter.start_values.is_(None)).values(water_l=litres, counted_at=now()))
+
+
+def _close_test_records(db: Session) -> None:
+    db.execute(update(Disaster).where(Disaster.simulated, Disaster.status == "ACTIVE").values(status="CLOSED"))
+    db.execute(update(Detection).where(Detection.simulated, Detection.signs_now).values(signs_now=False))
+    db.execute(update(Detection).where(Detection.simulated, Detection.status == "WATCHING").values(status="OVER"))
+    db.execute(update(RoadClosure).where(RoadClosure.simulated, RoadClosure.status == "CLOSED").values(status="REOPENED"))
+    db.execute(update(PublicMessage).where(PublicMessage.simulated, PublicMessage.status == "NEW").values(status="DISMISSED"))
 
 
 def _reset(db: Session) -> None:
     """Close the previous simulation and restore the starting capacities. History is kept."""
-    old = list(db.scalars(select(Disaster.id).where(Disaster.simulated, Disaster.status == "ACTIVE")))
     db.execute(update(SOSRequest).where(SOSRequest.status.in_(("RECEIVED", "UNDER_REVIEW", "DISPATCHED")))
                .values(status="CLOSED"))
     db.execute(update(Recommendation).where(Recommendation.status == "PENDING").values(status="SUPERSEDED"))
-    db.execute(update(Disaster).where(Disaster.id.in_(old)).values(status="CLOSED"))
     db.execute(update(RescueTeam).values(status="AVAILABLE"))
-    db.execute(update(RoadClosure).where(RoadClosure.simulated, RoadClosure.status == "CLOSED").values(status="REOPENED"))
-    db.execute(update(PublicMessage).where(PublicMessage.simulated, PublicMessage.status == "NEW").values(status="DISMISSED"))
+    _close_test_records(db)
     db.execute(update(RestockOrder).where(RestockOrder.status == "ORDERED").values(status="CANCELLED"))
     _fill_stocks(db)
     for name, _, _, beds, icu, ambulances, kits in HOSPITALS:
-        db.execute(update(Hospital).where(Hospital.name == name).values(
+        db.execute(update(Hospital).where(Hospital.name == name, Hospital.start_values.is_(None)).values(
             available_beds=beds, icu_capacity=icu, ambulances=ambulances, medical_kits=kits))
     for name, _, _, capacity, occupancy in SHELTERS:
-        db.execute(update(Shelter).where(Shelter.name == name).values(capacity=capacity, occupancy=occupancy))
+        db.execute(update(Shelter).where(Shelter.name == name, Shelter.start_values.is_(None)).values(capacity=capacity, occupancy=occupancy))
+    for table in (Hospital, Shelter):  # imported places go back to the numbers in their file
+        for place in db.scalars(select(table).where(table.start_values.is_not(None))):
+            for field, value in json.loads(place.start_values).items():
+                setattr(place, field, value)
+            place.counted_at = now()
 
 
 def _real_requests(db: Session) -> list[int]:
@@ -149,6 +186,7 @@ def _real_requests(db: Session) -> list[int]:
     tests = select(Disaster.id).where(Disaster.simulated)
     return list(db.scalars(select(SOSRequest.id).join(User, User.id == SOSRequest.user_id).where(
         SOSRequest.status.in_((*workflow.OPEN_SOS, "DISPATCHED")), User.email != SIM_EMAIL,
+        SOSRequest.id.not_in(select(PublicMessage.sos_request_id).where(PublicMessage.simulated, PublicMessage.sos_request_id.is_not(None))),
         or_(SOSRequest.disaster_id.is_(None), SOSRequest.disaster_id.not_in(tests))).order_by(SOSRequest.id)))
 
 
@@ -168,11 +206,54 @@ def start(db: Session, official: User, seconds_per_step: float, kind: str = "FLO
         workflow.audit(db, "SIMULATION_STARTED", {"run_id": run.id}, official)
         db.commit()
     global _player
+    _stop.clear()
     _player = threading.Thread(target=_play, args=(run.id, official.id, seconds_per_step, SCENARIOS[kind]), daemon=True)
     _player.start()
     return run
 
 
+def end(db: Session, official: User) -> dict:
+    """Stop the events and clear what the test left behind. Real disasters and requests are never touched."""
+    with _ending:
+        db.rollback()  # do not hold a view of the data while the last event is being saved
+        if db.scalar(select(SimulationRun.id).where(SimulationRun.status == "RUNNING")):
+            _stop.set()
+            if _player:
+                _player.join(30)  # an event is saved whole or not at all
+                if _player.is_alive():
+                    raise workflow.Conflict("The last event is still being worked on. Try again in a moment.")
+        with workflow.LOCK:
+            db.expire_all()
+            run = db.scalar(select(SimulationRun).order_by(SimulationRun.id.desc()).limit(1))
+            running = run is not None and run.status == "RUNNING"
+            if not running and not db.scalar(select(Disaster.id).where(Disaster.simulated, Disaster.status == "ACTIVE")):
+                raise workflow.Conflict("No test is active.")
+            if running:
+                run.status, run.finished_at = "STOPPED", now()
+            real = _real_requests(db)
+            mixed = bool(real) or db.scalar(select(Disaster.id).where(Disaster.status == "ACTIVE", Disaster.simulated.is_(False))) is not None
+            if mixed:  # the current numbers belong to real work too, so only the test's own records go
+                for sos in db.scalars(select(SOSRequest).where(
+                        SOSRequest.status.in_((*workflow.OPEN_SOS, "DISPATCHED")), SOSRequest.id.not_in(real))).all():
+                    if sos.status == "DISPATCHED":
+                        workflow.free_team(db, sos.id)
+                    sos.status = "CLOSED"
+                    db.execute(update(Recommendation).where(Recommendation.sos_request_id == sos.id, Recommendation.status == "PENDING")
+                               .values(status="SUPERSEDED"))
+                _close_test_records(db)
+            else:
+                _reset(db)
+            db.execute(update(Recommendation).where(Recommendation.status == "PENDING", Recommendation.disaster_id.in_(
+                select(Disaster.id).where(Disaster.simulated))).values(status="SUPERSEDED"))
+            workflow.audit(db, "SIMULATION_STOPPED", {"run_id": run and run.id, "numbers_restored": not mixed}, official)
+            if mixed:  # otherwise nothing is open, and the app is back at its start
+                workflow.replan(db, "The test was ended")
+            db.commit()
+    hub.publish("everything")
+    return {"numbers_restored": not mixed, "requests_kept": len(real)}
+
+
+_ending = threading.Lock()
 _stop = threading.Event()
 _player: threading.Thread | None = None
 
@@ -213,15 +294,28 @@ def _apply(db: Session, run_id: int, official_id: int, action: str, data: dict) 
         workflow.analyse(SessionLocal, f"SOS {sos.id} arrived")
         return f"SOS #{sos.id}: {data['emergency_type']}, {data['severity']}, {data['people']} people. {data['note']}"
     with workflow.LOCK:
-        if action == "start":
-            disaster = Disaster(created_by=official_id, simulated=True, **data)
-            db.add(disaster)
+        if action == "observe":  # what the outside sources showed at this time, judged by the same rules as live data
+            news = detector.apply(db, {"storms": [], "fires": [], "quakes": [], **data}, simulated=True)
+            text = "Automatic check: " + (" ".join(news) or "no change.")
+        elif action == "start":
+            disaster = db.scalar(select(Disaster).where(Disaster.simulated, Disaster.status == "ACTIVE", Disaster.type == data["type"])
+                                 .order_by(Disaster.id.desc()).limit(1))
+            if disaster:  # the detector has found it, and now it is known where it is
+                for field, value in {**data, "severity": disaster.severity, "area_known": True, "confirmed": True}.items():
+                    setattr(disaster, field, value)
+                text = f"The danger area is marked: {_size(data)}"
+            else:
+                disaster = Disaster(created_by=official_id, simulated=True, **data)
+                db.add(disaster)
+                text = f"{data['type'].capitalize()} begins: {_size(data)}"
             db.flush()
             run.disaster_id = disaster.id
-            text = f"{data['type'].capitalize()} begins: {_size(data)}"
-        elif action == "rise":
+        elif action == "another":  # a second place hit by the same event
+            db.add(Disaster(created_by=official_id, simulated=True, **data))
+            text = f"{data['type'].capitalize()} in a second place: {_size(data)}"
+        elif action in ("rise", "change"):
             db.execute(update(Disaster).where(Disaster.id == run.disaster_id).values(**data))
-            text = f"The danger zone grows: {_size(data)}"
+            text = f"The danger zone {'grows' if action == 'rise' else 'changes'}: {_size(data)}"
         elif action == "hospital":
             values = {k: v for k, v in data.items() if k != "name"}
             db.execute(update(Hospital).where(Hospital.name == data["name"]).values(**values))

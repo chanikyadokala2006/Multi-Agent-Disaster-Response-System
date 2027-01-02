@@ -325,3 +325,54 @@ def test_a_patient_in_a_danger_zone_is_not_left_there(client, gov, flood, send_s
     send_sos(severity="LOW", people=1)
     client.post(f"/api/recommendations/{plans()[0]['id']}/change", json={"hospital": 0}, headers=gov)
     assert plans()[0]["content"]["shelter_people"] == 1
+
+
+# ---------- ending a test ----------
+
+def begin(client, gov, events):
+    client.post("/api/simulations", json={"seconds_per_step": 0 if events is None else 0.05}, headers=gov)
+    give_up = time.monotonic() + 30  # a busy Windows machine needs more than the 2 seconds this takes elsewhere
+    while time.monotonic() < give_up:
+        run = client.get("/api/simulations/latest", headers=gov).json()
+        if run["status"] != "RUNNING" or len(run["events"]) >= (events or 999):
+            return run
+        time.sleep(0.02)
+    raise AssertionError("The test did not get that far")
+
+
+@pytest.mark.parametrize("events", [4, None])
+def test_a_test_can_be_ended_while_it_runs_or_afterwards(client, db, gov, plans, events):
+    assert client.post("/api/simulations/end", headers=gov).status_code == 409
+    begin(client, gov, events)
+    if plans():
+        decide(client, gov, plans()[0])
+    assert client.post("/api/simulations/end", headers=gov).json() == {"numbers_restored": True, "requests_kept": 0}
+    now_ = client.get("/api/situation", headers=gov).json()
+    assert now_["disasters"] == [] and now_["closures"] == [] and all(t["status"] == "AVAILABLE" for t in now_["teams"])
+    assert {h["name"]: h["available_beds"] for h in now_["hospitals"]} == {h[0]: h[3] for h in scenario.HOSPITALS}
+    assert client.get("/api/recommendations?status=PENDING", headers=gov).json() == [] and not [s for s in client.get("/api/sos", headers=gov).json() if s["status"] in ("RECEIVED", "UNDER_REVIEW", "DISPATCHED")]
+    run = client.get("/api/simulations/latest", headers=gov).json()
+    assert run["status"] == ("STOPPED" if events else "FINISHED")
+    time.sleep(0.2)
+    assert len(client.get("/api/simulations/latest", headers=gov).json()["events"]) == len(run["events"]), "no event after the end"
+    assert begin(client, gov, None)["status"] == "FINISHED", "a new test can start"
+
+
+def test_ending_a_test_keeps_real_work(client, db, gov, plans, send_sos):
+    begin(client, gov, None)
+    body = {"type": "FLOOD", "severity": "LOW", "lat": 17.70, "lon": 83.20, "radius_km": 0.5, "water_level_m": 1}
+    real = client.post("/api/disasters", json=body, headers=gov).json()
+    mine = send_sos(lat=17.70, lon=83.20, emergency_type="TRAPPED").json()["id"]
+    beds = client.put(f"/api/shelters/{db.scalars(select(Shelter.id)).first()}", json={"capacity": 77, "occupancy": 5}, headers=gov)
+    assert beds.status_code == 200
+    test_plan = next(p for p in plans() if p["sos_request_id"] != mine)
+    decide(client, gov, test_plan)
+    assert client.post("/api/simulations/end", headers=gov).json() == {"numbers_restored": False, "requests_kept": 1}
+    now_ = client.get("/api/situation", headers=gov).json()
+    assert [d["id"] for d in now_["disasters"]] == [real["id"]] and now_["shelters"][0]["capacity"] == 77
+    assert all(t["status"] == "AVAILABLE" for t in now_["teams"])
+    assert [p["sos_request_id"] for p in plans()] == [mine]
+
+
+def test_only_an_official_can_end_a_test(client, citizen):
+    assert client.post("/api/simulations/end", headers=citizen).status_code == 403

@@ -24,7 +24,7 @@ class ServiceDown(Exception):
     """An outside service failed or sent something unusable. The message is shown to the user."""
 
 
-def _get(url: str, **params) -> bytes:
+def _get(url: str, limit: int = MAX_BYTES, **params) -> bytes:
     try:
         with httpx.stream("GET", url, params=params or None, timeout=10, follow_redirects=True,
                           headers={"User-Agent": "disaster-response-student-prototype"}) as res:
@@ -32,7 +32,7 @@ def _get(url: str, **params) -> bytes:
             body = b""
             for part in res.iter_bytes():
                 body += part
-                if len(body) > MAX_BYTES:
+                if len(body) > limit:
                     raise ServiceDown(f"{urlsplit(url).hostname} sent too much data")
             return body
     except httpx.HTTPStatusError as error:

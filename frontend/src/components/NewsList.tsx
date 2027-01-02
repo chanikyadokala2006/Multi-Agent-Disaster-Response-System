@@ -1,7 +1,7 @@
 import { Newspaper } from 'lucide-react';
 import { request, useAction, useData } from '../api';
 import type { News } from '../types';
-import { Badge, Empty, ErrorNote, Panel } from './ui';
+import { Badge, Empty, ErrorNote, LongList, Panel } from './ui';
 
 export default function NewsList({ canJudge = false }: { canJudge?: boolean }) {
   const { data = [], error, reload } = useData<News[]>('/news');
@@ -13,8 +13,8 @@ export default function NewsList({ canJudge = false }: { canJudge?: boolean }) {
       <p className="dim">Corroborated, unverified and disputed come from the news agent. Only an official can mark a report verified or false.</p>
       <ErrorNote text={error || action.error} />
       {data.length === 0 && <Empty>No news reports yet.</Empty>}
-      <ul className="list">
-        {data.map((n) => (
+      <LongList rows={data} text={(n) => `${n.source} ${n.content} ${n.verification_status}`}>{(shown) => <ul className="list">
+        {shown.map((n) => (
           <li key={n.id}>
             <div className="row between"><strong>{n.source}</strong><Badge value={n.verification_status} /></div>
             <p>{n.content}{n.url && <> <a href={n.url} target="_blank" rel="noreferrer">Open source</a></>}</p>
@@ -27,7 +27,7 @@ export default function NewsList({ canJudge = false }: { canJudge?: boolean }) {
             )}
           </li>
         ))}
-      </ul>
+      </ul>}</LongList>
     </Panel>
   );
 }

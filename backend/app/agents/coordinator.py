@@ -61,6 +61,11 @@ class CoordinatorAgent:
         def say(level: str, text: str) -> None:
             lines.append({"level": level, "text": text})
 
+        for d in state["disasters"]:
+            if not d["confirmed"]:
+                say("critical", f"The app found a {d['type'].lower()} by itself. Check it on the Disasters and roads page.")
+            elif not d["area_known"]:
+                say("high", f"Nobody has marked where the {d['type'].lower()} is, so the agents treat no place as dangerous yet.")
         plans = [w["content"] for w in waiting if w["kind"] == "SOS_RESPONSE"]
         moved = sum(w["kind"] == "REDIRECT" for w in waiting)
         if moved:
@@ -80,7 +85,7 @@ class CoordinatorAgent:
                                                           if busy and not free else "Decide the most urgent first."))
         unsafe = [p["name"] for p in state["hospitals"] + state["shelters"] if in_flood((p["lat"], p["lon"]), state["zones"])]
         if unsafe:
-            say("high", f"In a danger zone and not used by the agents: {', '.join(unsafe)}.")
+            say("high", f"In a danger zone and not used by the agents: {', '.join(unsafe[:5])}{f' and {len(unsafe) - 5} more' if len(unsafe) > 5 else ''}.")
         safe = [h for h in state["hospitals"] if h["name"] not in unsafe]
         if state["zones"] and not sum(h["icu_capacity"] for h in safe):
             say("high", "No ICU bed is free outside the danger zone.")

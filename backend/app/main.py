@@ -17,8 +17,9 @@ from app.api.routes import router
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.security import user_for_token
-from app.services import ai_review, privacy, scenario, workflow
+from app.services import ai_review, detector, privacy, scenario, workflow
 from app.services.external import ServiceDown
+from app.services.importer import BadFile
 from app.services.realtime import hub
 from app.services.workflow import Conflict
 
@@ -65,6 +66,8 @@ async def lifespan(_: FastAPI):
     hub.loop = asyncio.get_running_loop()
     await run_in_threadpool(prepare)
     jobs = [asyncio.create_task(every(24 * 3600, daily_cleanup, True)), asyncio.create_task(every(600, check_supplies, False))]
+    if settings.DETECT_MINUTES > 0:
+        jobs.append(asyncio.create_task(every(settings.DETECT_MINUTES * 60, detector.check, True)))
     ai_review.start()
     yield
     ai_review.stop()
@@ -85,6 +88,7 @@ def _error(status: int):
 
 
 app.add_exception_handler(Conflict, _error(409))
+app.add_exception_handler(BadFile, _error(422))
 for down in (ServiceDown, ModelDown, BadAnswer):
     app.add_exception_handler(down, _error(502))
 app.add_exception_handler(LookupError, _error(404))

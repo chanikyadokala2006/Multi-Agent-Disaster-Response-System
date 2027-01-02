@@ -9,7 +9,7 @@ official emergency standards.
 """
 import re
 from abc import ABC, abstractmethod
-from math import ceil
+from math import ceil, cos, radians
 
 from app.services import supplies
 from app.services.geo import in_flood, km, needs_boat, route
@@ -18,6 +18,7 @@ SEVERITY_POINTS = {"LOW": 10, "MEDIUM": 30, "HIGH": 50, "CRITICAL": 70}
 TYPE_POINTS = {"SUPPLIES": 0, "EVACUATION": 5, "MEDICAL": 15, "TRAPPED": 15}
 FLOOD_POINTS = 10
 GROUP_POINTS = 5            # groups of five or more
+NEAREST = 25               # with more places than this, only the nearest are compared by road
 SPARE_BOAT_KM = 5          # on dry land, a boat team goes only if it is this much nearer than a road team
 RESTOCK_HOURS, RESTOCK_DAYS = 24, 3  # ask for more when a stock lasts under a day, and order enough for three
 LOW_BEDS, LOW_KITS, LOW_AMBULANCES = 3, 5, 1
@@ -25,6 +26,16 @@ NEWS_LEVEL_TOLERANCE_M = 0.75
 
 
 LEVEL_STARTS = {"CRITICAL": 80, "HIGH": 55, "MEDIUM": 30}
+LEVELS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+CLASSES = {  # the measured value from which a disaster is at least MEDIUM, HIGH and CRITICAL. Sources in watch.py
+    "FLOOD": (64.5, 115.6, 204.5),  # mm of rain in 24 hours: heavy, very heavy, extremely heavy
+    "CYCLONE": (62, 89, 118),       # km/h: cyclonic storm, severe, very severe. We compare the strongest gust
+    "EARTHQUAKE": (5, 6, 7.5)}      # shaking in the city on the Mercalli scale. 5 is "felt by nearly everyone"
+
+
+def measured_level(kind: str, value: float) -> str | None:
+    """The severity that a measurement stands for, or None if it is too low to count."""
+    return next((level for limit, level in zip(reversed(CLASSES.get(kind, ())), reversed(LEVELS)) if value >= limit), None)
 
 
 def level_for(score: int) -> str:
@@ -55,8 +66,33 @@ def way(state: dict, place: dict) -> dict:
     return route(pos(state["sos"]), pos(place), state["zones"], state.get("closures", ()))
 
 
+def nearest(state: dict, places: list[dict], count: int = NEAREST) -> list[dict]:
+    """The nearest places in a straight line. With hundreds of places, working out every route takes too long."""
+    if len(places) <= count:
+        return places
+    here, wanted = pos(state["sos"]), {v for k, v in state["sos"].get("ai", {}).items() if k.endswith("_id")}
+    scale = cos(radians(here[0]))  # on a small map this gives the order of km(), much faster
+    ranked = sorted(places, key=lambda p: (p["lat"] - here[0]) ** 2 + ((p["lon"] - here[1]) * scale) ** 2)
+    return ranked[:count] + [p for p in ranked[count:] if p["id"] in wanted]
+
+
 def road_gap(path: dict | None, name: str) -> list[str]:
     return [f"The only road to {name} is closed"] if path and path["closed"] else []
+
+
+def by_road(state: dict, suitable: list[dict], wanted: int | None = None) -> dict | None:
+    """The suitable place with the lowest road cost. A road is never shorter than the straight line, so the search
+    stops as soon as no place further away can win."""
+    best, lowest, here = None, float("inf"), pos(state["sos"])
+    if chosen := next((p for p in suitable if p["id"] == wanted), None):
+        return chosen
+    for place in nearest(state, suitable):
+        if len(suitable) > NEAREST and km(here, pos(place)) >= lowest:
+            break
+        cost = way(state, place)["cost"]
+        if cost < lowest:
+            best, lowest = place, cost
+    return best
 
 
 def choose(suitable: list[dict], wanted: int | None, cost) -> dict | None:
@@ -81,6 +117,19 @@ class RescueAgent(Agent):
         boat = needs_boat(pos(state["sos"]), state["zones"])
         return [t for t in state["teams"] if t["status"] == "AVAILABLE" and (t["has_boat"] or not boat)]
 
+    @classmethod
+    def by_rules(cls, state):
+        """The nearest suitable team. On dry land a boat team counts as SPARE_BOAT_KM further away."""
+        here = pos(state["sos"])
+        spare = 0 if needs_boat(here, state["zones"]) else SPARE_BOAT_KM
+        return min(cls.suitable(state), key=lambda t: km(here, pos(t)) + (spare if t["has_boat"] else 0), default=None)
+
+    @classmethod
+    def boats_stay(cls, state) -> bool:
+        """True on dry land when a road team is near enough, so that boats stay free for water."""
+        team = cls.by_rules(state)
+        return bool(team) and not team["has_boat"]
+
     def process(self, state):
         sos, boat = state["sos"], needs_boat(pos(state["sos"]), state["zones"])
         parts = {f"severity {sos['severity']}": SEVERITY_POINTS[sos["severity"]],
@@ -94,8 +143,11 @@ class RescueAgent(Agent):
         if raised > 0:  # the AI team may raise a priority, never lower it
             parts["raised by the AI agents"] = raised
         score = min(100, sum(parts.values()))
-        team = choose(self.suitable(state), ai.get("team_id"),
-                      lambda t: km(pos(sos), pos(t)) + (SPARE_BOAT_KM if t["has_boat"] and not boat else 0))
+        team = self.by_rules(state)
+        wanted = next((t for t in self.suitable(state) if t["id"] == ai.get("team_id")), None)
+        # The AI may not spend a boat on dry land when a road team can go. An official may.
+        if wanted and not (wanted["has_boat"] and self.boats_stay(state) and not ai.get("team_by_official")):
+            team = wanted
         return {"score": score, "level": level_for(score), "score_parts": parts, "needs_boat": boat,
                 "team": team and {"id": team["id"], "name": team["name"], "has_boat": team["has_boat"],
                                   "distance_km": round(km(pos(sos), pos(team)), 2)},
@@ -116,21 +168,21 @@ class MedicalAgent(Agent):
             return {"required": False, "gaps": []}
         gaps, safe = [], [h for h in state["hospitals"] if not in_flood(pos(h), zones)]
 
-        def nearest(rows, wanted=None):
-            return choose(rows, wanted, lambda h: way(state, h)["cost"])
+        def best(rows, wanted=None):
+            return by_road(state, rows, wanted)
 
         bed = "icu_capacity" if sos["severity"] == "CRITICAL" else "available_beds"
         wanted = sos.get("ai", {}).get("hospital_id")
-        hospital = nearest(self.suitable(state, bed), wanted)
+        hospital = best(self.suitable(state, bed), wanted)
         if not hospital and bed == "icu_capacity":
-            bed, hospital = "available_beds", nearest(self.suitable(state), wanted)
+            bed, hospital = "available_beds", best(self.suitable(state), wanted)
             if hospital:
                 gaps.append("No ICU bed free, using a general bed")
         if not hospital:
             gaps.append("No hospital bed available outside the danger zone")
         ambulance = None
         if hospital:
-            ambulance = hospital if hospital["ambulances"] > 0 else nearest([h for h in safe if h["ambulances"] > 0])
+            ambulance = hospital if hospital["ambulances"] > 0 else best([h for h in safe if h["ambulances"] > 0])
         if not ambulance:
             gaps.append("No ambulance available")
         path = way(state, hospital) if hospital else None
@@ -157,7 +209,7 @@ class EvacuationAgent(Agent):
         people = 0 if sos["emergency_type"] == "SUPPLIES" else sos["people"] - (needs_hospital(sos) or stays)
         if people <= 0 or sos.get("ai", {}).get("no_shelter"):  # no_shelter: left out by an official
             return {"required": False, "people": 0, "gaps": []}
-        shelter = choose(self.suitable(state, people), sos.get("ai", {}).get("shelter_id"), lambda s: way(state, s)["cost"])
+        shelter = by_road(state, self.suitable(state, people), sos.get("ai", {}).get("shelter_id"))
         path = way(state, shelter) if shelter else None
         return {"required": True, "people": people,
                 "shelter": shelter and {"id": shelter["id"], "name": shelter["name"],
@@ -178,7 +230,7 @@ class ResourceAgent(Agent):
     def process(self, state):
         zones = state["zones"]
         safe = [h for h in state["hospitals"] if not in_flood(pos(h), zones)]
-        shortages = [f"{h['name']}: {label} {h[field]}" for h in safe for field, label, limit in (
+        shortages = [f"{h['name']}: {label} {h[field]}" for h in (nearest(state, safe) if state.get("sos") else safe) for field, label, limit in (
             ("available_beds", "beds", LOW_BEDS), ("medical_kits", "medical kits", LOW_KITS),
             ("ambulances", "ambulances", LOW_AMBULANCES)) if h[field] < limit]
         transfers = []
@@ -219,6 +271,12 @@ class AssessmentAgent(Agent):
 
     @staticmethod
     def strength(d):
+        level, usual = measured_level(d.get("type", "FLOOD"), d.get("measured", 0)), AssessmentAgent._by_size(d)
+        # What the outside sources measured counts, if it says more than the size of the danger area
+        return {"measured strength": LEVEL_STARTS[level]} if level and LEVEL_STARTS[level] > sum(usual.values()) else usual
+
+    @staticmethod
+    def _by_size(d):
         size = min(25, round(d["radius_km"] * 8))
         match d.get("type", "FLOOD"):
             case "EARTHQUAKE":
@@ -252,7 +310,8 @@ class NewsAgent(Agent):
         (r"\b(flooded|under water|submerged)\b", ("FLOOD", "CYCLONE"), "is flooded", "the flood zone"),
         (r"\b(collapsed|in ruins|destroyed)\b", ("EARTHQUAKE", "CYCLONE"), "is damaged", "the damaged area"),
         (r"\b(on fire|burning|burnt down|burned down|in flames)\b", ("WILDFIRE",), "is on fire", "the fire zone"))
-    OFFICIAL_SOURCES = {"district control room", "state disaster authority", "gdacs.org"}
+    OFFICIAL_SOURCES = {"district control room", "state disaster authority", "gdacs.org",
+                        "india meteorological department"}
 
     def process(self, state):
         text, checks, conflicts = state["news"]["content"], [], []
@@ -279,7 +338,7 @@ class NewsAgent(Agent):
                 full = row["occupancy"] >= row["capacity"]
                 (checks if full else conflicts).append(
                     f"Says {row['name']} is full, records show {row['occupancy']} of {row['capacity']} places used")
-        if state["news"]["source"].lower() in self.OFFICIAL_SOURCES:
+        if state["news"]["source"].lower().split(",")[0] in self.OFFICIAL_SOURCES:
             checks.append("Source is on the official list")
         status = "DISPUTED" if conflicts else "CORROBORATED" if checks else "UNVERIFIED"
         return {"status": status, "claimed_level_m": float(level.group(1)) if level else None,

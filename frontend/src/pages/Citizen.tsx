@@ -3,7 +3,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import SituationMap from '../components/SituationMap';
-import { Badge, Empty, ErrorNote, NumberField, Panel, Pick } from '../components/ui';
+import { Badge, Empty, ErrorNote, LongList, NumberField, Panel, Pick } from '../components/ui';
 import { freePlaces, inArea, OUTSIDE, people as countPeople, words } from '../logic';
 import type { Point, Route, Severity, Situation, Sos } from '../types';
 
@@ -56,16 +56,18 @@ export default function Citizen() {
     <div className="split even">
       <div className="stack">
         <Panel title="Ask for help" icon={<AlertOctagon size={18} color="var(--accent-red)" />}>
-          <p>{place ? `Location chosen: ${place[0].toFixed(4)}, ${place[1].toFixed(4)}` : 'First, click the map to show where you are.'}</p>
+          <div className="row between">
+            <p>{place ? `Location chosen: ${place[0].toFixed(4)}, ${place[1].toFixed(4)}` : 'First, click the map to show where you are.'}</p>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={locate}><LocateFixed size={16} /> Use my location</button>
+          </div>
           <SituationMap situation={situation.data} picked={place} onPick={choose} routes={routes} />
-          <form className="fields" onSubmit={send}>
+          <form className="fields fields-three" onSubmit={send}>
             <Pick label="What is wrong?" value={type} options={TYPES} onChange={setType} />
             <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
             <NumberField label="People" value={people} min={1} max={50} onChange={setPeople} />
             <label className="wide">Details{ai?.enabled && <span className="dim"> An AI service ({ai.service}) reads this. Do not write names or phone numbers.</span>}<input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
-            <button className="btn-danger wide" disabled={busy || !place}>Send SOS</button>
-            <button type="button" className="btn-secondary" disabled={busy || !place} onClick={findShelter}><Home size={16} /> Find a shelter</button>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={locate}><LocateFixed size={16} /> Use my location</button>
+            <button className="btn-danger wide send-sos" disabled={busy || !place}>Send SOS</button>
+            <button type="button" className="btn-secondary wide" disabled={busy || !place} onClick={findShelter}><Home size={16} /> Find a shelter</button>
           </form>
           <ErrorNote text={error || situation.error} />
           {sent && <p className="note note-ok" role="status">SOS #{sent} is saved. An official is reviewing the plan for you.</p>}
@@ -100,9 +102,9 @@ export default function Citizen() {
           </ul>
         </Panel>
         <Panel title="Shelters" icon={<Home size={18} color="var(--accent-emerald)" />}>
-          <ul className="list">
-            {situation.data?.shelters.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">In danger, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
-          </ul>
+          <LongList rows={situation.data?.shelters ?? []} text={(s) => s.name}>{(shown) => <ul className="list">
+            {shown.map((s) => <li key={s.id} className="row between"><span>{s.name}</span>{s.flooded ? <strong className="danger">In danger, do not go</strong> : <span>{freePlaces(s)} of {s.capacity} places free</span>}</li>)}
+          </ul>}</LongList>
         </Panel>
       </div>
     </div>

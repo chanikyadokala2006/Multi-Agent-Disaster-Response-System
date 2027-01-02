@@ -9,10 +9,11 @@ DESIGN GUESS: roads inside a danger zone stay usable by rescue teams but cost si
 so a route leaves the zone by the shortest way. Routes report how much of them is inside.
 A closed road costs so much that it is used only when there is no other way, and the route says so.
 """
-import heapq
 import json
 from functools import lru_cache
+from heapq import heappop, heappush
 from math import asin, cos, radians, sin, sqrt
+from threading import Lock
 
 from app.config import settings
 
@@ -22,6 +23,8 @@ AREA = (17.62, 83.10, 17.86, 83.42)  # south, west, north, east: the part of Vis
 OUTSIDE = "This place is outside the area that this prototype covers. Choose a place inside the dashed line on the map."
 FLOOD_COST = 6.0
 CLOSED_COST = 1000.0
+GRID = 0.005                          # size of a search square in degrees, about 500 m
+INFINITE = float("inf")
 MISSING_LINKS = {((2, 2), (2, 3)), ((4, 5), (5, 5)), ((6, 3), (6, 4)), ((3, 7), (4, 7)), ((1, 5), (1, 6))}
 
 
@@ -36,7 +39,8 @@ def in_area(lat: float, lon: float) -> bool:
 
 
 def in_flood(p: tuple, zones: list[dict]) -> bool:
-    return any(km(p, (z["lat"], z["lon"])) <= z["radius_km"] for z in zones)
+    # one degree of latitude is a little over 111 km, so the first test skips most of the work
+    return any(abs(p[0] - z["lat"]) * 111 <= z["radius_km"] and km(p, (z["lat"], z["lon"])) <= z["radius_km"] for z in zones)
 
 
 def needs_boat(p: tuple, zones: list[dict]) -> bool:
@@ -116,29 +120,82 @@ def closed_links(closures: tuple) -> frozenset[int]:
                             and _off_line((lat, lon), ROADS.points[a], ROADS.points[b]) <= r for lat, lon, r in closures))
 
 
+def _cell(lat: float, lon: float) -> tuple[int, int]:
+    return int(lat / GRID), int(lon / GRID)
+
+
+@lru_cache(maxsize=1)
+def _cells() -> dict[tuple[int, int], list[int]]:
+    """The road points in small squares, so that a search does not read all of them."""
+    cells: dict[tuple[int, int], list[int]] = {}
+    for i, point in enumerate(ROADS.points):
+        cells.setdefault(_cell(*point), []).append(i)
+    return cells
+
+
 @lru_cache(maxsize=5000)
 def _nearest_point(place: tuple) -> int:
-    scale = cos(radians(place[0]))
-    return min(range(len(ROADS.points)), key=lambda i: (ROADS.points[i][0] - place[0]) ** 2
-               + ((ROADS.points[i][1] - place[1]) * scale) ** 2)
+    scale, cells, (row, col) = cos(radians(place[0])), _cells(), _cell(*place)
+
+    def far(i: int) -> float:
+        return (ROADS.points[i][0] - place[0]) ** 2 + ((ROADS.points[i][1] - place[1]) * scale) ** 2
+
+    best = None
+    for ring in range(100):
+        # a point in ring n is at least n - 1 squares away, so a nearer one cannot follow
+        if best is not None and far(best) <= ((ring - 1) * GRID * scale) ** 2:
+            return best
+        found = [i for r in range(row - ring, row + ring + 1) for c in range(col - ring, col + ring + 1)
+                 if max(abs(r - row), abs(c - col)) == ring for i in cells.get((r, c), ())]
+        best = min(found if best is None else [best, *found], key=far, default=None)
+    return min(range(len(ROADS.points)), key=far)
 
 
-@lru_cache(maxsize=200)
-def _paths_from(first: int, circles: tuple, closures: tuple) -> list[int]:
-    """Dijkstra from one point to every other. Returns the previous point on each best path."""
+@lru_cache(maxsize=4)
+def _costs(circles: tuple, closures: tuple) -> list[list[tuple[int, float]]]:
+    """The neighbours of every point with the cost of the way there."""
     wet, closed = _flooded_lengths(circles), closed_links(closures)
-    best, previous, queue = [float("inf")] * len(ROADS.points), [-1] * len(ROADS.points), [(0.0, first)]
-    best[first] = 0.0
-    while queue:
-        cost, node = heapq.heappop(queue)
-        if cost > best[node]:
-            continue
-        for nxt, link in ROADS.near[node]:
-            total = cost + ROADS.lengths[link] + wet[link] * (FLOOD_COST - 1) + (CLOSED_COST if link in closed else 0)
-            if total < best[nxt]:
-                best[nxt], previous[nxt] = total, node
-                heapq.heappush(queue, (total, nxt))
-    return previous
+    cost = [length + w * (FLOOD_COST - 1) for length, w in zip(ROADS.lengths, wet)]
+    for link in closed:
+        cost[link] += CLOSED_COST
+    return [[(nxt, cost[link]) for nxt, link in near] for near in ROADS.near]
+
+
+class Search:
+    """Dijkstra from one point. It stops when the wanted point is reached, and goes on from there for the next one."""
+
+    def __init__(self, first: int, circles: tuple, closures: tuple):
+        self.best, self.previous, self.queue = {first: 0.0}, {}, [(0.0, first)]
+        self.near, self.done, self.lock = _costs(circles, closures), set(), Lock()
+
+    def back_from(self, wanted: int) -> list[int]:
+        """The points from the wanted one back to the first."""
+        with self.lock:  # the agents work at the same time
+            best, previous, queue, near, done = self.best, self.previous, self.queue, self.near, self.done
+            while wanted not in done and queue:
+                cost, node = heappop(queue)
+                if node in done:
+                    continue
+                done.add(node)
+                for nxt, step in near[node]:
+                    total = cost + step
+                    if total < best.get(nxt, INFINITE):
+                        best[nxt], previous[nxt] = total, node
+                        heappush(queue, (total, nxt))
+            points = [wanted]
+            while points[-1] in previous:
+                points.append(previous[points[-1]])
+            return points
+
+
+@lru_cache(maxsize=300)
+def _search(first: int, circles: tuple, closures: tuple) -> Search:
+    return Search(first, circles, closures)
+
+
+@lru_cache(maxsize=32)
+def _closed_pairs(closures: tuple) -> set[frozenset]:
+    return {frozenset(ROADS.links[n]) for n in closed_links(closures)}
 
 
 def circles_of(rows: list[dict]) -> tuple:
@@ -153,13 +210,9 @@ def route(start: tuple, end: tuple, zones: list[dict], closures: list[dict] = ()
 def _route(start: tuple, end: tuple, circles: tuple, closures: tuple) -> dict:
     """The lowest-cost route. Cost is length plus penalties for danger zones and closed roads."""
     first, node = _nearest_point(start), _nearest_point(end)
-    previous, middle, used = _paths_from(first, circles, closures), [ROADS.points[node]], 0
-    closed = {frozenset(ROADS.links[n]) for n in closed_links(closures)}
-    while node != first:
-        used += frozenset((node, previous[node])) in closed
-        node = previous[node]
-        middle.append(ROADS.points[node])
-    path, zones = [start, *reversed(middle), end], _zones(circles)
+    back, closed = _search(first, circles, closures).back_from(node), _closed_pairs(closures)
+    used = sum(frozenset(pair) in closed for pair in zip(back, back[1:])) if closed else 0
+    path, zones = [start, *(ROADS.points[n] for n in reversed(back)), end], _zones(circles)
     lengths = [km(a, b) for a, b in zip(path, path[1:])]
     distance, wet = sum(lengths), sum(leg(a, b, n, zones) for a, b, n in zip(path, path[1:], lengths))
     return {"path": [list(p) for p in path], "distance_km": round(distance, 2),

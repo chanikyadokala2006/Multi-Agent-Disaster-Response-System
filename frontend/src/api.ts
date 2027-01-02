@@ -16,8 +16,8 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loadSession()?.token ?? ''}` },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json', Authorization: `Bearer ${loadSession()?.token ?? ''}` },
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Cannot reach the server. Check that it is running.', 0);

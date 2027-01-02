@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { request, useAction, useData } from '../api';
-import { disasterSize, duration, freePlaces, recKey, recLevel, recTitle, words } from '../logic';
+import { claimNow, disasterSize, duration, freePlaces, recKey, recLevel, recTitle, toOpen, words } from '../logic';
 import type { AiStatus, Overview, Recommendation, Situation, Sos } from '../types';
 import DecisionDetail from './DecisionDetail';
 import SituationMap from './SituationMap';
@@ -16,7 +16,22 @@ export default function DecisionDesk({ situation, requests, recs, onDone }: Prop
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t); }, []);
 
   const list = recs ?? [];
-  const rec = list.find((r) => recKey(r) === chosen) ?? list[0]; // after a decision, the next most urgent opens by itself
+  const loaded = useMemo(() => Date.now(), [recs]); // the server sends the seconds left, so clocks need not agree
+  const claimOf = (r?: Recommendation) => claimNow(r, (now - loaded) / 1000);
+  const rec = toOpen(list, chosen, claimOf); // after a decision, the next most urgent opens by itself
+  const claiming = useAction();
+  const claim = (r: Recommendation) => claiming.run(() => request(`/recommendations/${r.id}/claim`, 'POST')).then((ok) => { onDone(); return ok; });
+  const pick = (r: Recommendation) => { setChosen(recKey(r)); if (!claimOf(r)) claim(r); };
+
+  // Someone who has just decided is at work, so the next decision becomes theirs. A page that only stands open claims nothing.
+  const decided = useRef({ key: '', at: 0 });
+  const shown = rec ? recKey(rec) : '';
+  useEffect(() => {
+    if (!rec || decided.current.key === shown || Date.now() - decided.current.at > 10000 || claimOf(rec)) return;
+    // If someone else was faster, the next one opens and this runs again. Choosing it keeps it open when the time is over.
+    claim(rec).then((ok) => { if (ok) { decided.current.at = 0; setChosen((c) => c || shown); } });
+  }, [shown]);
+
   const sosOf = (r?: Recommendation) => requests.find((s) => s.id === r?.sos_request_id);
   const open = useMemo(() => requests.filter((s) => !['RESOLVED', 'CLOSED', 'REJECTED'].includes(s.status)), [requests]);
   const routes = useMemo(() => {
@@ -37,14 +52,16 @@ export default function DecisionDesk({ situation, requests, recs, onDone }: Prop
           <ul>
             {list.map((r) => {
               const since = sosOf(r)?.submitted_at ?? r.created_at;
+              const held = claimOf(r);
               return (
                 <li key={recKey(r)}>
-                  <button className="queue-item" aria-current={r === rec ? 'true' : undefined} onClick={() => setChosen(recKey(r))}>
+                  <button className="queue-item" aria-current={r === rec ? 'true' : undefined} onClick={() => pick(r)}>
                     <span className="queue-title">{recTitle(r, sosOf(r))}</span>
                     <span className="row"><Badge value={recLevel(r)} />
                       <span className="dim">waiting {duration((now - Date.parse(r.kind === 'REDIRECT' ? r.created_at : since)) / 1000)}</span>
                       {r.content.gaps.length > 0 && <span className="gap-mark">Gap</span>}
                     </span>
+                    {held && <span className="dim">{held.mine ? 'You are handling this' : `Being handled by ${held.name}`}</span>}
                   </button>
                 </li>
               );
@@ -52,7 +69,8 @@ export default function DecisionDesk({ situation, requests, recs, onDone }: Prop
           </ul>
         </section>
         <section className="glass-panel panel">
-          {rec ? <DecisionDetail rec={rec} all={list} sos={sosOf(rec)} ai={ai} onDone={onDone} />
+          {rec ? <DecisionDetail rec={rec} all={list} sos={sosOf(rec)} ai={ai} onDone={onDone} claim={claimOf(rec)} onDecided={() => { decided.current = { key: recKey(rec), at: Date.now() }; setChosen(''); }}
+            onClaim={() => claim(rec)} onRelease={() => claiming.run(() => request('/claim', 'DELETE')).then(onDone)} claimError={claiming.error} />
             : <Empty>When a decision is waiting, the plan and the agents' reasons open here.</Empty>}
         </section>
         <section className="glass-panel map-panel" aria-label="Map">

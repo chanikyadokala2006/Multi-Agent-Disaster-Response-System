@@ -14,8 +14,8 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                RestockOrder, RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
-from app.security import check_password, close_session, hash_password, open_session, user_for_token
-from app.services import ai_review, cap, external, messages, report, scenario, spatial, supplies, whatif, workflow
+from app.security import check_password, close_session, hash_password, open_session, remove_access, user_for_token
+from app.services import ai_review, cap, claims, detector, external, importer, messages, report, scenario, spatial, supplies, whatif, workflow
 from app.services.geo import AREA, OUTSIDE, ROADS, closed_links, in_area
 from app.services.realtime import hub
 
@@ -54,6 +54,15 @@ def role(*allowed: str):
 
 AnyUser = Annotated[User, Depends(current_user)]
 Official = role("GOVERNMENT")
+
+
+def admin_only(user: Official) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "Only an admin can do this")
+    return user
+
+
+Admin = Annotated[User, Depends(admin_only)]
 Medic = role("MEDICAL")
 Citizen = role("CITIZEN")
 
@@ -117,7 +126,7 @@ class Register(Login):
 def signed_in(db: Session, user: User) -> dict:
     token = open_session(db, user)
     db.commit()
-    return {"token": token, "name": user.name, "role": user.role}
+    return {"token": token, "name": user.name, "role": user.role, "admin": user.is_admin}
 
 
 @router.post("/auth/login")
@@ -147,9 +156,57 @@ def register(body: Register, db: Db):
 
 
 @router.post("/auth/logout", status_code=204)
-def logout(db: Db, _: AnyUser, token: Annotated[str, Depends(get_token)]):
+def logout(db: Db, user: AnyUser, token: Annotated[str, Depends(get_token)]):
     close_session(db, token)
     db.commit()
+    if user.role == "GOVERNMENT":
+        put_back(user)
+
+
+# ---------- officials ----------
+
+@router.get("/officials")
+def officials(db: Db, _: Admin):
+    rows = db.scalars(select(User).where(User.role == "GOVERNMENT", User.password_hash != "!").order_by(User.id))
+    return [{"id": u.id, "name": u.name, "email": u.email, "admin": u.is_admin} for u in rows]
+
+
+@router.post("/officials", status_code=201)
+def add_official(body: Register, db: Db, admin: Admin):
+    """The admin tells the new official their first password. An account whose access was removed is opened again."""
+    email = body.email.lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user and not (user.role == "GOVERNMENT" and user.password_hash == "!"):
+        raise HTTPException(409, "This email is already registered")
+    if not user:
+        user = User(email=email, role="GOVERNMENT")
+        db.add(user)
+    user.name, user.password_hash = body.name, hash_password(body.password)
+    try:
+        db.flush()
+    except IntegrityError:
+        raise HTTPException(409, "This email is already registered") from None
+    workflow.audit(db, "OFFICIAL_ADDED", {"user_id": user.id, "name": user.name}, admin)
+    db.commit()
+    return {"id": user.id}
+
+
+@router.delete("/officials/{user_id}", status_code=204)
+def remove_official(user_id: RowId, db: Db, admin: Admin):
+    user = db.get(User, user_id)
+    if not user or user.role != "GOVERNMENT" or user.password_hash == "!":
+        raise HTTPException(404, "Official not found")
+    if user.id == admin.id:
+        raise HTTPException(409, "You cannot remove your own access")
+    remove_access(db, user)
+    workflow.audit(db, "OFFICIAL_REMOVED", {"user_id": user.id, "name": user.name}, admin)
+    db.commit()
+    put_back(user)
+
+
+def put_back(user: User) -> None:
+    claims.release(user.id)
+    hub.publish("recommendations", workflow.GOV)
 
 
 # ---------- shared map data ----------
@@ -157,7 +214,10 @@ def logout(db: Db, _: AnyUser, token: Annotated[str, Depends(get_token)]):
 @router.get("/situation")
 def situation(db: Db, user: AnyUser):
     """Facilities and active disasters. Team positions are for officials and medical staff only."""
-    data = {"disasters": listing(db, select(Disaster).where(Disaster.status == "ACTIVE")),
+    active = select(Disaster).where(Disaster.status == "ACTIVE")
+    if user.role in ("CITIZEN", "NEWS"):  # the app may be wrong, so the public sees a disaster once an official agrees
+        active = active.where(Disaster.confirmed)
+    data = {"disasters": listing(db, active),
             "hospitals": listing(db, select(Hospital).order_by(Hospital.id)),
             "shelters": listing(db, select(Shelter).order_by(Shelter.id))}
     for name, table in (("hospitals", Hospital), ("shelters", Shelter)):
@@ -192,7 +252,7 @@ def alerts(db: Db, user: AnyUser):
 
 @router.get("/news")
 def news(db: Db, _: AnyUser):
-    return listing(db, select(NewsReport).order_by(NewsReport.id.desc()).limit(100))
+    return listing(db, select(NewsReport).order_by(NewsReport.id.desc()).limit(500))
 
 
 # ---------- citizen ----------
@@ -213,7 +273,7 @@ def submit_sos(body: NewSOS, db: Db, user: Citizen, tasks: BackgroundTasks):
 
 @router.get("/sos")
 def list_sos(db: Db, user: role("CITIZEN", "GOVERNMENT")):
-    query = select(SOSRequest).order_by(SOSRequest.id.desc()).limit(200)
+    query = select(SOSRequest).order_by(SOSRequest.id.desc()).limit(1000)
     if user.role == "CITIZEN":
         query = query.where(SOSRequest.user_id == user.id)
     rows = listing(db, query)
@@ -324,6 +384,18 @@ class DisasterUpdate(Body):
     radius_km: float | None = Field(None, gt=0, le=20)
     water_level_m: float | None = Field(None, ge=0, le=20)
     magnitude: float | None = Field(None, ge=0, le=10)
+    lat: float | None = None  # with lon: the centre of the danger area
+    lon: float | None = None
+
+    @model_validator(mode="after")
+    def whole_place(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("A place needs both lat and lon")
+        if self.lat is not None and not in_area(self.lat, self.lon):
+            raise ValueError(OUTSIDE)
+        if self.lat is not None and self.radius_km is None:
+            raise ValueError("A danger area needs a size")
+        return self
 
 
 @router.post("/disasters", status_code=201)
@@ -344,16 +416,32 @@ def update_disaster(disaster_id: RowId, body: DisasterUpdate, db: Db, user: Offi
     changes = body.model_dump(exclude_none=True)
     with workflow.LOCK:
         disaster = found(db.get(Disaster, disaster_id, populate_existing=True), "Disaster")
+        false_alarm = not disaster.confirmed and body.status == "CLOSED"
         for field, value in changes.items():
             setattr(disaster, field, value)
+        disaster.confirmed = True  # an official has looked at it, so the app no longer changes its severity by itself
+        disaster.area_known = disaster.area_known or body.lat is not None
         if disaster.status == "CLOSED":
             db.execute(update(Recommendation).where(Recommendation.disaster_id == disaster_id,
                                                     Recommendation.status == "PENDING").values(status="SUPERSEDED"))
-        workflow.audit(db, "DISASTER_UPDATED", {"disaster_id": disaster_id, **changes}, user)
+        workflow.audit(db, "DISASTER_FALSE_ALARM" if false_alarm else "DISASTER_UPDATED", {"disaster_id": disaster_id, **changes}, user)
         db.commit()
     workflow.analyse(SessionLocal, f"Disaster {disaster_id} was updated")
     hub.publish("everything")
     return workflow.as_dict(disaster)
+
+
+@router.get("/detection")
+def detection(db: Db, _: Official):
+    """What the app watches, what it has found and why."""
+    return detector.overview(db)
+
+
+@router.post("/detection/check")
+def check_sources(db: Db, _: Official):
+    """Look now, instead of waiting for the next regular check."""
+    detector.check()
+    return detector.overview(db)
 
 
 class Growth(Body):
@@ -400,6 +488,59 @@ def reopen_road(closure_id: RowId, db: Db, user: Official):
     workflow.analyse(SessionLocal, f"Road reopened: {closure.reason}")
     hub.publish("everything")
     return workflow.as_dict(closure)
+
+
+# ---------- files ----------
+
+Kind = Literal["hospitals", "shelters", "teams", "disasters", "closures", "requests", "messages", "news"]
+
+
+async def uploaded(request: Request, _: Official) -> bytes:
+    """The file is the whole body. Reading stops as soon as it is too large."""
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > importer.MAX_BYTES:
+            raise HTTPException(413, "The file is larger than 5 MB. Split it and try again.")
+    return bytes(data)
+
+
+@router.get("/import")
+def import_guide(db: Db, _: Official):
+    return {"kinds": importer.guide(), "places": importer.counts(db)}
+
+
+@router.get("/import/{kind}/file")
+def import_example(kind: Kind, db: Db, _: Official):
+    return Response(importer.download(db, kind), media_type="text/csv; charset=utf-8")
+
+
+@router.post("/import/{kind}/check")
+def check_file(kind: Kind, db: Db, data: Annotated[bytes, Depends(uploaded)], filename: Annotated[str, Query(max_length=255)]):
+    """Shows what would be saved and what is wrong. Nothing is saved."""
+    return importer.check(db, kind, data, filename)[0]
+
+
+@router.post("/import/{kind}", status_code=201)
+def import_file(kind: Kind, db: Db, user: Official, data: Annotated[bytes, Depends(uploaded)],
+                filename: Annotated[str, Query(max_length=255)], tasks: BackgroundTasks, replace: bool = False, skip_bad: bool = False):
+    result = importer.save(db, user, kind, data, filename, replace, skip_bad)
+    hub.publish("everything")
+    if kind not in ("messages", "news"):
+        tasks.add_task(_plan_again, f"{result['saved']} {kind} were added from a file")
+    return result
+
+
+@router.post("/import-sample", status_code=204)
+def restore_sample(db: Db, user: Official, tasks: BackgroundTasks):
+    importer.restore_sample(db, user)
+    hub.publish("everything")
+    tasks.add_task(_plan_again, "The sample data was restored")
+
+
+def _plan_again(reason: str) -> None:
+    workflow.analyse(SessionLocal, reason)
+    hub.publish("everything")
 
 
 @router.get("/report")
@@ -503,12 +644,23 @@ def ask_agents(body: Question, _: Official):
 
 
 @router.get("/recommendations")
-def recommendations(db: Db, _: Official, status: Literal["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"] = "PENDING"):
-    rows = listing(db, select(Recommendation).where(Recommendation.status == status)
-                   .order_by(Recommendation.id.desc()).limit(200))
-    for row in rows:
-        row["content"] = json.loads(row["content"])
+def recommendations(db: Db, user: Official, status: Literal["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"] = "PENDING"):
+    found_rows = db.scalars(select(Recommendation).where(Recommendation.status == status)
+                            .order_by(Recommendation.id.desc()).limit(1000 if status == "PENDING" else 200))
+    rows = [{**workflow.as_dict(r), "content": json.loads(r.content),
+             "claim": claims.shown(claims.key(r), user) if status == "PENDING" else None} for r in found_rows]
     return sorted(rows, key=lambda r: -r["content"].get("score", 0)) if status == "PENDING" else rows
+
+
+@router.post("/recommendations/{rec_id}/claim", status_code=204)
+def claim(rec_id: RowId, db: Db, user: Official):
+    """Nobody else can decide on it for two minutes. Calling it again starts the time again."""
+    workflow.claim(db, user, rec_id)
+
+
+@router.delete("/claim", status_code=204)
+def release_claim(user: Official):
+    put_back(user)
 
 
 @router.get("/recommendations/{rec_id}/agents")
@@ -595,12 +747,17 @@ def audit_trail(db: Db, _: Official, limit: Annotated[int, Query(ge=1, le=1000)]
 
 class StartSimulation(Body):
     seconds_per_step: float = Field(4, ge=0, le=60)
-    scenario: Literal["FLOOD", "EARTHQUAKE", "WILDFIRE"] = "FLOOD"
+    scenario: Literal["HUDHUD_2014", "GULAB_2021", "FLOOD", "EARTHQUAKE", "WILDFIRE"] = "FLOOD"
 
 
 @router.post("/simulations", status_code=201)
 def start_simulation(body: StartSimulation, db: Db, user: Official):
     return workflow.as_dict(scenario.start(db, user, body.seconds_per_step, body.scenario))
+
+
+@router.post("/simulations/end")
+def end_simulation(db: Db, user: Official):
+    return scenario.end(db, user)
 
 
 @router.get("/simulations/latest")
@@ -609,4 +766,5 @@ def latest_simulation(db: Db, _: Official):
     if not run:
         return None
     events = listing(db, select(SimulationEvent).where(SimulationEvent.run_id == run.id).order_by(SimulationEvent.id))
+    events = [{**e, **scenario.label(run.scenario, i)} for i, e in enumerate(events)]
     return {**workflow.as_dict(run), "events": events, "total_events": len(scenario.SCENARIOS[run.scenario])}

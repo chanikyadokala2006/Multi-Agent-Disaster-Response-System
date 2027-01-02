@@ -1,5 +1,5 @@
 import { MessageSquare } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { request, useAction, useData } from '../api';
 import { time, words } from '../logic';
 import type { Point, PublicMessage, Severity, Situation } from '../types';
@@ -11,7 +11,7 @@ const TYPES = ['MEDICAL', 'TRAPPED', 'EVACUATION', 'SUPPLIES'] as const;
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 
 /** Messages in people's own words. The triage agent drafts a request, the official checks it and makes it real. */
-export default function Messages({ situation, onDone }: { situation?: Situation; onDone: () => void }) {
+export default function Messages({ situation, onDone, extra }: { situation?: Situation; onDone: () => void; extra: ReactNode }) {
   const { data, error, reload } = useData<PublicMessage[]>('/messages');
   const [chosen, setChosen] = useState<number>();
   const waiting = (data ?? []).filter((m) => m.status === 'NEW').sort((a, b) => Number(b.draft.asks_for_help) - Number(a.draft.asks_for_help)
@@ -22,7 +22,7 @@ export default function Messages({ situation, onDone }: { situation?: Situation;
   return (
     <div className="split even">
       <div className="stack">
-        <AddMessages onDone={reload} />
+        <AddMessages onDone={reload} extra={extra} />
         <Panel title={`Waiting to be checked (${waiting.length})`}>
           <ErrorNote text={error} />
           {data && waiting.length === 0 && <Empty>No messages are waiting.</Empty>}
@@ -58,7 +58,7 @@ export default function Messages({ situation, onDone }: { situation?: Situation;
   );
 }
 
-function AddMessages({ onDone }: { onDone: () => void }) {
+function AddMessages({ onDone, extra }: { onDone: () => void; extra: ReactNode }) {
   const [channel, setChannel] = useState<(typeof CHANNELS)[number]>('SMS');
   const [text, setText] = useState('');
   const { busy, error, run } = useAction();
@@ -68,13 +68,13 @@ function AddMessages({ onDone }: { onDone: () => void }) {
     if (await run(() => request('/messages', 'POST', { channel, messages: lines }))) { setText(''); onDone(); }
   };
   return (
-    <Panel title="Add public messages" icon={<MessageSquare size={18} color="var(--accent-cyan)" />}>
+    <Panel title="Add public messages" icon={<MessageSquare size={18} color="var(--accent-cyan)" />} extra={extra}>
       <form className="stack" onSubmit={submit}>
         <Pick label="Where they came from" value={channel} options={CHANNELS} onChange={setChannel} />
         <label>Messages, one on each line<textarea required rows={4} value={text} placeholder="Please help, 5 people stuck on the roof near Town Hall" onChange={(e) => setText(e.target.value)} /></label>
         <ErrorNote text={error} />
         <button className="btn-primary" disabled={busy || !lines.length || lines.length > 50}>{busy ? 'Reading' : 'Read these messages'}</button>
-        {lines.length > 50 && <p className="note note-warn">Add at most 50 messages at a time.</p>}
+        {lines.length > 50 && <p className="note note-warn">Add at most 50 messages at a time, or use a file for more.</p>}
       </form>
     </Panel>
   );
@@ -100,13 +100,15 @@ function Draft({ message, situation, onDone }: { message: PublicMessage; situati
         {draft.place && ` Place: ${draft.place.name}.`}{!draft.place && draft.place_words && ` The message says: ${draft.place_words}.`}</p>
       {draft.missing.length > 0 && <p className="note note-warn">The message does not say the {draft.missing.join(' or the ')}. Please check.</p>}
       <SituationMap situation={situation} picked={place} onPick={setPlace} />
-      <form className="fields" onSubmit={send}>
+      <form className="fields fields-three" onSubmit={send}>
         <Pick label="What is wrong?" value={type} options={TYPES} onChange={setType} />
         <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
         <NumberField label="People" value={people} min={1} max={50} onChange={setPeople} />
         <button className="btn-danger wide" disabled={busy || !place}>{place ? 'Make this an SOS request' : 'Click the map to set the place'}</button>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss')}>Not a request</button>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss?to_news=true')}>Send to news check</button>
+        <div className="row wide">
+          <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss')}>Not a request</button>
+          <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss?to_news=true')}>Send to news check</button>
+        </div>
       </form>
       <ErrorNote text={error} />
     </Panel>
