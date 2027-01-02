@@ -1,16 +1,18 @@
 
-> disaster-response-frontend@3.0.0 test
+> disaster-response-frontend@6.0.0 test
 > vitest run
 
 
- RUN  v2.1.9 /home/user/work/frontend
+ RUN  v2.1.9 /home/user/multi-agent-disaster-response-system/frontend
 
- ✓ src/logic.test.ts (12 tests) 6ms
- ✓ src/components/DecisionDetail.test.tsx (4 tests) 1743ms
-   ✓ warns and pauses approval when the plan changes while it is open 1616ms
+ ✓ src/logic.test.ts (19 tests) 13ms
+ ✓ src/components/DecisionDesk.test.tsx (2 tests) 200ms
+ ✓ src/components/TestEvents.test.tsx (1 test) 103ms
+ ✓ src/components/DecisionDetail.test.tsx (7 tests) 1949ms
+   ✓ warns and pauses approval when the plan changes while it is open 1625ms
 
- Test Files  2 passed (2)
-      Tests  16 passed (16)
-   Start at  11:08:06
-   Duration  2.67s (transform 208ms, setup 0ms, collect 442ms, tests 1.75s, environment 813ms, prepare 79ms)
+ Test Files  4 passed (4)
+      Tests  29 passed (29)
+   Start at  04:46:49
+   Duration  3.00s (transform 419ms, setup 0ms, collect 1.10s, tests 2.27s, environment 1.67s, prepare 183ms)
 
