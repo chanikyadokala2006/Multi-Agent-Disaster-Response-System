@@ -1,4 +1,5 @@
 """Seed data and the controlled test scenarios. Every place, number and message here is simulated.
+The two scenarios that replay real disasters are in real_events.py.
 
 Places are invented but stand next to real roads, so that routes on the real map make sense.
 """
@@ -13,7 +14,7 @@ from app.db import SessionLocal
 from app.models.tables import (Disaster, Hospital, NewsReport, PublicMessage, Recommendation, RescueTeam, RestockOrder,
                                RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import hash_password
-from app.services import messages, workflow
+from app.services import messages, real_events, workflow
 from app.services.realtime import hub
 
 HOSPITALS = [  # name, lat, lon, beds, ICU, ambulances, kits
@@ -96,7 +97,22 @@ FIRE_TIMELINE = [
     (36, *_sos(17.7400, 83.2480, "TRAPPED", "HIGH", 3, "Car stopped on the hill road, fire below us")),
     (40, *_sos(17.7350, 83.2600, "SUPPLIES", "LOW", 10, "Need masks and first aid")),
 ]
-SCENARIOS = {"FLOOD": FLOOD_TIMELINE, "EARTHQUAKE": EARTHQUAKE_TIMELINE, "WILDFIRE": FIRE_TIMELINE}
+
+
+def _steps(events: list[real_events.Event]) -> list[tuple]:
+    """A real timeline in the same form as the written ones, in minutes since its first event."""
+    return [(int((e.when - events[0].when).total_seconds() // 60), e.action, e.data) for e in events]
+
+
+REAL = {"HUDHUD_2014": real_events.HUDHUD, "GULAB_2021": real_events.GULAB}
+SCENARIOS = {**{kind: _steps(events) for kind, events in REAL.items()},
+             "FLOOD": FLOOD_TIMELINE, "EARTHQUAKE": EARTHQUAKE_TIMELINE, "WILDFIRE": FIRE_TIMELINE}
+
+
+def label(kind: str, index: int) -> dict:
+    """Says whether an event of a scenario is real or invented, and where it comes from."""
+    events = REAL.get(kind, ())
+    return events[index].label() if index < len(events) else real_events.INVENTED
 
 
 def seed(db: Session) -> None:
@@ -277,9 +293,12 @@ def _apply(db: Session, run_id: int, official_id: int, action: str, data: dict) 
             db.flush()
             run.disaster_id = disaster.id
             text = f"{data['type'].capitalize()} begins: {_size(data)}"
-        elif action == "rise":
+        elif action == "another":  # a second place hit by the same event
+            db.add(Disaster(created_by=official_id, simulated=True, **data))
+            text = f"{data['type'].capitalize()} in a second place: {_size(data)}"
+        elif action in ("rise", "change"):
             db.execute(update(Disaster).where(Disaster.id == run.disaster_id).values(**data))
-            text = f"The danger zone grows: {_size(data)}"
+            text = f"The danger zone {'grows' if action == 'rise' else 'changes'}: {_size(data)}"
         elif action == "hospital":
             values = {k: v for k, v in data.items() if k != "name"}
             db.execute(update(Hospital).where(Hospital.name == data["name"]).values(**values))

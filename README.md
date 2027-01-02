@@ -94,7 +94,7 @@ With an AI key, the text of imported requests, messages and news also goes to th
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
-2. Government: open **Testing** and choose a disaster (flood, earthquake or wildfire) and press **Start test**. This only creates events to respond to. Go back to **Decisions**.
+2. Government: open **Testing** and choose a disaster and press **Start test**. Cyclone Hudhud (2014) and the Cyclone Gulab floods (2021) replay real disasters, and every event is marked real or invented. The sources are in `REAL_EVENTS.md`. This only creates events to respond to. Go back to **Decisions**.
 3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
 4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
 5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
@@ -239,7 +239,8 @@ The flood test takes about a minute and writes `results/flood_test.md`. GitHub a
 | `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
 | `backend/app/services/external.py` | Weather and news services |
 | `backend/migrations` | Database changes, applied at startup |
-| `backend/app/services/scenario.py` | The three test scenarios and starting data |
+| `backend/app/services/scenario.py` | Plays the test scenarios. Also the invented scenarios and starting data |
+| `backend/app/services/real_events.py`, `REAL_EVENTS.md` | The two replays of real disasters, with their facts and sources |
 | `backend/app/agents/triage.py`, `services/messages.py` | Reading public messages |
 | `backend/app/services/importer.py` | Reads, checks and saves files |
 | `backend/app/services/supplies.py`, `whatif.py`, `report.py`, `cap.py` | Supply forecast, what-if, situation report, alert files |
