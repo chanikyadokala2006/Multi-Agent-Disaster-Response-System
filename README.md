@@ -1,10 +1,20 @@
 # Multi-Agent Disaster Response System
 
-A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The app watches public sources and records a disaster by itself when one begins. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The app starts with invented hospitals, shelters and teams, and you can replace them with your own files. Do not use it for real emergencies.
+A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The app watches public sources and records a disaster by itself when one begins. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The app starts with invented hospitals, shelters and teams, and you can replace them with your own files. Do not use it for real emergencies. On the screen the app is called **Aegis Command**.
+
+This README describes version 7.
+
+| Version | What it added |
+|---|---|
+| 7 | Finds floods, cyclones, earthquakes and large fires by itself |
+| 6 | New design with light and dark colours, several officials sharing the requests, and replays of Cyclone Hudhud and the Cyclone Gulab floods |
+| 5 | Data from files, and the **End test** button |
+| 4 | More disaster types, plans that can be changed, public messages, closed roads, supplies, what-if and the situation report |
+| 3 | AI agents that explain their advice, and one list of decisions |
 
 ## Download and run it
 
-You need these three free programs. Install the normal version of each.
+You need these free programs. Install the normal version of each. If you got the project as a zip file, you need only Python.
 
 | Program | What it is for |
 |---|---|
@@ -38,7 +48,15 @@ cd Multi-Agent-Disaster-Response-System
 bash start.sh
 ```
 
-### Then, on both
+### From a zip file
+
+The zip already holds the finished website, so Git and Node.js are not needed.
+
+1. Unpack the zip into a new folder. Do not unpack it over an older version.
+2. To keep your data and AI key, stop the old app and copy `backend/disaster.db` and `.env` from the old folder to the same places in the new one. The app updates the old data when it starts. On a Mac, press Command+Shift+. (full stop) in Finder to see `.env`.
+3. Windows: open the new folder and double-click `start.bat`. Mac: open Terminal, type `cd` and a space, drag the new folder into the window and press Enter. Then run `bash start.sh`.
+
+### Then, on all of them
 
 The first run needs the internet and takes a few minutes. When the window says so, open <http://localhost:8000> and log in with one of these accounts. Press Control+C in the window to stop the app.
 
@@ -65,7 +83,7 @@ Nobody has to enter a disaster. Every five minutes, while the app runs, it reads
 - **False alarms:** one weak sign is only shown as "Watching". After a disaster is recorded, an official presses **Yes, it is real** or **False alarm**. Citizens do not see it, and no alert is sent, before that.
 - **Duplicates:** the same event is recorded once. A false alarm stays closed unless the signs get worse, or end and come back.
 - **Where it is:** the sources cover the whole city, not single streets. So an official marks the danger area on the map. After three calls for help, the app suggests one.
-- **If a source fails,** the page says so and the others go on.
+- **If a source fails,** the page says so and the others go on. Without internet, nothing can be found.
 
 What it cannot find: building fires, small forest fires, a burst dam, a short cloudburst over one area, and an earthquake before it happens. Use **Add it by hand** for those. Sachet is the website of the authority and not a documented service for apps, so it may change. No serious warning for the city has been seen live yet, so that part is only tested with made-up answers.
 
@@ -124,15 +142,30 @@ With an AI key, the text of imported requests, messages and news also goes to th
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
-2. Government: open **Testing** and choose a disaster and press **Start test**. Cyclone Hudhud (2014) and the Cyclone Gulab floods (2021) replay real disasters, and every event is marked real or invented. The first events show how the app finds the cyclone by itself from the measurements of that day. The sources are in `REAL_EVENTS.md`. This only creates events to respond to. While a test runs, a yellow note says so on every Government page. Go back to **Decisions**.
-3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
-4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
-5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
-6. Government: open another plan and press **Change this plan** to pick a different team or shelter. Then reject one. A reason is required and no alert is sent.
-7. Government: open **Messages** and paste a line such as `5 people stuck on the roof near Town Hall, please help`. The triage agent drafts a request, and you check it.
-8. Government: open **Disasters and roads**, close a road, and use **What if it grows?**
-9. Government: open **Testing** and press **End test** to stop the events and clear the test at any time.
-10. Government: open **Report** for the situation report, and **Audit trail** to see who did what.
+2. Government: open **Disasters and roads**. **Automatic detection** shows the live sources and when they were last checked. On a quiet day it says that nothing dangerous is near.
+3. Government: open **Testing**, choose Cyclone Hudhud and press **Start test**. The first events show how the app finds the cyclone by itself from the measurements of that time. The test then confirms it and marks the danger area for you. While a test runs, a yellow note says so on every Government page. Go back to **Decisions**.
+4. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
+5. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
+6. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
+7. Government: open another plan and press **Change this plan** to pick a different team or shelter. Then reject one. A reason is required and no alert is sent.
+8. Government: open **Messages** and paste a line such as `5 people stuck on the roof near Town Hall, please help`. The triage agent drafts a request, and you check it.
+9. Government: open **Disasters and roads**, close a road, and use **What if it grows?**
+10. Government: open **Testing** and press **End test** to stop the events and clear the test at any time.
+11. Government: open **Report** for the situation report, and **Audit trail** to see who did what.
+
+### The test scenarios
+
+A test only creates events to respond to. It cannot start while a real request is open.
+
+| Scenario | What it is | Shows the app finding it? |
+|---|---|---|
+| Cyclone Hudhud, October 2014 | Replay of a real disaster | Yes |
+| Cyclone Gulab floods, September 2021 | Replay of a real disaster | Yes |
+| Earthquake | Invented | Yes |
+| Flood | Invented | No |
+| Wildfire | Invented | No |
+
+In the replays, every event is marked real or invented. `REAL_EVENTS.md` lists the facts and their sources.
 
 ## What each page does
 
@@ -148,9 +181,12 @@ The Government menu is on the left on a computer, and in a row that scrolls side
 | News and alerts | Check news claims, and download public alerts in the standard CAP format |
 | Import data | Add many rows from a file, or bring the sample data back |
 | Report | A one-page situation report to print or save |
+| Audit trail | See who did what, and when |
 | Officials | For the admin only: add officials and remove their access |
+| Testing | Start and end a test scenario |
 | Medical dashboard | Approved orders for teams and hospitals, hospital numbers, supplies |
 | Citizen dashboard | Send an SOS, find a shelter, follow the request and the planned route |
+| News dashboard | Read the news reports with the result of their check, and the public alerts |
 
 ## Run it with Docker
 
@@ -158,7 +194,7 @@ The Government menu is on the left on a computer, and in a row that scrolls side
 
 ## Outside services (all optional)
 
-The app works fully without them. If one fails, it shows a message and keeps using saved data.
+The app also runs without them, but then it cannot find disasters or news by itself. If one fails, it shows a message and keeps using saved data.
 
 | Service | How to use it | Source |
 |---|---|---|
@@ -172,9 +208,9 @@ Citizen names, notes and locations are never sent to these services. Detection s
 
 ## Services and software: free, open source and paid
 
-Checked on 31 December 2026. Prices and limits change, so follow the links before you rely on them.
+Checked on 31 December 2026, and USGS and NDMA Sachet on 2 January 2027. Prices and limits change, so follow the links before you rely on them.
 
-**The app pays for nothing today.** It runs on your computer, and the only service with a paid plan that it uses is Groq, on its free plan.
+**The app pays for nothing today.** It runs on your computer and uses only free services and free plans. Groq, Open-Meteo and GitHub also have paid plans.
 
 ### Used now: online services
 
@@ -213,7 +249,7 @@ Checked on 31 December 2026. Prices and limits change, so follow the links befor
 
 ## Settings
 
-Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `DETECT_MINUTES` (5, or 0 to turn detection off), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
+Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_EFFORT`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `DETECT_MINUTES` (5, or 0 to turn detection off), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
 
 ## Work on the code
 
@@ -250,8 +286,9 @@ Git ignores `.env`, the database and the installed packages, so your key and tes
 | Server | `cd backend`<br>`.venv\Scripts\python -m pip install -r requirements-dev.txt`<br>`.venv\Scripts\python -m pytest` | `cd backend`<br>`.venv/bin/python -m pip install -r requirements-dev.txt`<br>`.venv/bin/python -m pytest` |
 | Website | `cd frontend`<br>`npm test` | `cd frontend`<br>`npm test` |
 | Whole flood, from the main folder | `backend\.venv\Scripts\python scripts\run_flood_test.py` | `backend/.venv/bin/python scripts/run_flood_test.py` |
+| Detection on past weather, from the main folder | `backend\.venv\Scripts\python scripts\check_detection.py` | `backend/.venv/bin/python scripts/check_detection.py` |
 
-The flood test takes about a minute and writes `results/flood_test.md`. GitHub also runs the server and website tests on Windows and Mac for every pull request.
+The flood test takes about a minute and writes `results/flood_test.md`. The detection check needs the internet and writes `results/detection_check.md`. GitHub also runs the server and website tests on Windows and Mac for every pull request.
 
 ## If something goes wrong
 
@@ -281,6 +318,7 @@ The flood test takes about a minute and writes `results/flood_test.md`. GitHub a
 | `backend/app/services/importer.py` | Reads, checks and saves files |
 | `backend/app/services/supplies.py`, `whatif.py`, `report.py`, `cap.py` | Supply forecast, what-if, situation report, alert files |
 | `backend/app/api/routes.py` | The API and role permissions |
-| `frontend/src` | The four dashboards |
+| `frontend/src` | The website, with a dashboard for each of the four roles |
+| `scripts`, `results` | Extra checks, and what they and the tests showed |
 | `examples` | Real hospital and school locations to import |
 | `DESIGN_NOTES.md` | What is built, design guesses, and what is left |

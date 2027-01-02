@@ -91,7 +91,7 @@
 - An AI agent for the severity of a disaster and for supply forecasts. Those still use fixed rules.
 - A measurement of how good the AI agents' advice is. The automatic tests use a scripted model, so they check the program, not the quality of a real model.
 - Receiving or sending text messages, or phone notifications. Messages are pasted in and alerts appear inside the app.
-- Water sensors or other live measurements. An official types the water level.
+- Water sensors. Rain, wind and earthquakes are read live, but an official types the water level.
 - The app must run as a single server process.
 
 ## What changed from the first version
