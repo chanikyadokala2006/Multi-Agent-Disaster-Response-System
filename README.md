@@ -104,7 +104,7 @@ With an AI key, the text of imported requests, messages and news also goes to th
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
-2. Government: open **Testing** and choose a disaster (flood, earthquake or wildfire) and press **Start test**. This only creates events to respond to. Go back to **Decisions**.
+2. Government: open **Testing** and choose a disaster (flood, earthquake or wildfire) and press **Start test**. This only creates events to respond to. While a test runs, a yellow note says so on every Government page. Go back to **Decisions**.
 3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
 4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
 5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
@@ -115,6 +115,8 @@ With an AI key, the text of imported requests, messages and news also goes to th
 10. Government: open **Report** for the situation report, and **Audit trail** to see who did what.
 
 ## What each page does
+
+The Government menu is on the left on a computer, and in a row that scrolls sideways on a phone. The moon button at the top switches to dark colours, and the app remembers the choice.
 
 | Page | What you can do |
 |---|---|

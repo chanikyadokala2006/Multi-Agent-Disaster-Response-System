@@ -1,3 +1,4 @@
+import '@fontsource-variable/public-sans';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import 'leaflet/dist/leaflet.css';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentSays, aiState, disasterSize, duration, explain, importButton, isShort, matching, planSteps, recKey, recSteps, recTitle, redirectSteps, rivals, words } from './logic';
+import { agentSays, aiState, disasterSize, duration, explain, importButton, isShort, matching, planSteps, recKey, recSteps, recTitle, readable, redirectSteps, rivals, words } from './logic';
 import type { Plan, Recommendation } from './types';
 
 const plan: Plan = {
@@ -8,6 +8,18 @@ const plan: Plan = {
   ambulance_from: { id: 2, name: 'Eastgate' }, hospital_route: null, shelter: { id: 1, name: 'Town Hall' }, shelter_people: 2,
   shelter_route: { path: [], distance_km: 3.1, flooded_km: 1.4 }, kit_from: null,
 };
+
+describe('readable', () => {
+  it('writes saved details as plain text without empty values', () => {
+    expect(readable('{"sos_request_id": 7, "kind": "SOS_RESPONSE", "disaster_id": null, "replaces": [], "agents": ["RescueAgent", "MedicalAgent"]}'))
+      .toBe('SOS request ID: 7. Kind: SOS response. Agents: RescueAgent, MedicalAgent');
+  });
+  it('leaves ordinary text and broken data as they are', () => {
+    expect(readable('The danger zone grows: 2.6 m of water')).toBe('The danger zone grows: 2.6 m of water');
+    expect(readable('{"cut off')).toBe('{"cut off');
+    expect(readable('42')).toBe('42');
+  });
+});
 
 describe('planSteps', () => {
   it('lists every action an approval triggers, including flooded road', () => {

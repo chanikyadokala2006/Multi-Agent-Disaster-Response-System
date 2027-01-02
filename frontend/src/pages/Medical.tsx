@@ -46,7 +46,7 @@ function HospitalForm({ hospital, onDone }: { hospital: Hospital; onDone: () => 
   const field = (key: keyof typeof form, label: string) =>
     <NumberField label={label} value={form[key]} max={MOST[key]} step={key.endsWith('per_day') ? 0.1 : 1} onChange={(v) => setForm({ ...form, [key]: v })} />;
   return (
-    <form className="fields rec" onSubmit={save}>
+    <form className="fields fields-stock rec" onSubmit={save}>
       <h3>{hospital.name} {hospital.flooded && <Badge value="IN_DANGER_ZONE" />} {isShort(hospital) && <Badge value="RUNNING_SHORT" />}</h3>
       {field('available_beds', 'Free beds')}
       {field('icu_capacity', 'Free ICU beds')}
@@ -54,9 +54,9 @@ function HospitalForm({ hospital, onDone }: { hospital: Hospital; onDone: () => 
       {field('medical_kits', 'Medical kits')}
       {field('kits_per_day', 'Kits used per day')}
       {field('fuel_per_day', 'Fuel used per day (l)')}
-      <label>Fuel in the tank (l)<input type="number" min={0} max={100000} step="any" placeholder="Not counted now" value={Number.isNaN(fuel) ? '' : fuel}
+      <label>Fuel in the tank (l)<input type="number" min={0} max={100000} step="any" placeholder="Optional" value={Number.isNaN(fuel) ? '' : fuel}
         onChange={(e) => setFuel(e.target.valueAsNumber)} /></label>
-      <button className="btn-primary" disabled={busy}>Save</button>
+      <button className="btn-secondary" disabled={busy}>Save</button>
       <ErrorNote text={error} />
     </form>
   );

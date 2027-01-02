@@ -1,6 +1,6 @@
 import { Terminal } from 'lucide-react';
 import { useData } from '../api';
-import { time, words } from '../logic';
+import { readable, time, words } from '../logic';
 import type { AuditEntry } from '../types';
 import { Empty, ErrorNote, Panel } from './ui';
 
@@ -12,9 +12,10 @@ export default function LogFeed() {
       <div className="feed" tabIndex={0} aria-label="Audit trail entries">
         {logs.length === 0 && <Empty>Nothing recorded yet.</Empty>}
         {logs.map((log) => (
-          <div key={log.id}>
-            <span className="dim">{time(log.timestamp)}</span>{' '}
-            <strong>{log.who}</strong> {words(log.action)} <span className="dim">{log.details}</span>
+          <div key={log.id} className="log">
+            <span className="dim">{time(log.timestamp)}</span>
+            <strong>{log.who}</strong>
+            <span>{words(log.action)} <span className="dim">{readable(log.details)}</span></span>
           </div>
         ))}
       </div>

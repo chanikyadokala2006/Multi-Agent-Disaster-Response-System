@@ -9,6 +9,7 @@ import LogFeed from '../components/LogFeed';
 import Messages from '../components/Messages';
 import NewsList from '../components/NewsList';
 import Officials from '../components/Officials';
+import Sections from '../components/Sections';
 import ReportPanel from '../components/ReportPanel';
 import SituationMap from '../components/SituationMap';
 import { SupplyList } from '../components/Supplies';
@@ -34,13 +35,12 @@ export default function Government() {
   const testing = situation.data?.disasters.some((d) => d.simulated);
 
   return (
-    <>
-      <nav className="tabs" aria-label="Government sections">
-        {tabs.map((t) => (
-          <button key={t} className={t === 'Testing' ? 'tab tab-aside' : 'tab'} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
-        ))}
-        {testing && <span className="gap-mark">Test scenario active</span>}
-      </nav>
+    <div className="workspace">
+      <div className="side">
+        <Sections names={tabs} current={tab} counts={{ Decisions: recs.data?.length }} onChoose={setTab} />
+        {testing && <p className="test-strip"><strong>Test scenario active.</strong> This is practice, not a real emergency.</p>}
+      </div>
+      <div className="content">
       <ErrorNote text={situation.error || sos.error || recs.error} />
       {tab === 'Decisions' && <DecisionDesk situation={situation.data} requests={sos.data ?? NONE} recs={recs.data} onDone={refresh} />}
       {tab === 'Requests' && <Requests rows={sos.data ?? NONE} onDone={refresh} extra={fromFile('requests')} />}
@@ -60,7 +60,8 @@ export default function Government() {
       {tab === 'Audit trail' && <LogFeed />}
       {tab === 'Officials' && <Officials />}
       {tab === 'Testing' && <SimulationPanel active={!!testing} onDone={refresh} />}
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -139,13 +140,6 @@ function Disasters({ situation, onDone, extra, closuresExtra }: { situation?: Si
   return (
     <div className="split even">
       <div className="stack">
-      <Panel title="Active disasters" extra={extra}>
-        {rows.length === 0 && <Empty>No active disaster.</Empty>}
-        {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} onDone={onDone} />)}
-      </Panel>
-      <WeatherPanel />
-      </div>
-      <div className="stack">
       <Panel title="Create a disaster record">
         <p className="dim">Click the map to set the centre, or the road that is closed.</p>
         <SituationMap situation={situation} picked={[form.lat, form.lon]} onPick={([lat, lon]) => set({ lat, lon })} />
@@ -158,7 +152,14 @@ function Disasters({ situation, onDone, extra, closuresExtra }: { situation?: Si
         </form>
         <ErrorNote text={error} />
       </Panel>
+      </div>
+      <div className="stack">
+      <Panel title="Active disasters" extra={extra}>
+        {rows.length === 0 && <Empty>No active disaster.</Empty>}
+        {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} onDone={onDone} />)}
+      </Panel>
       <Closures rows={situation?.closures ?? []} place={[form.lat, form.lon]} onDone={onDone} extra={closuresExtra} />
+      <WeatherPanel />
       </div>
     </div>
   );
@@ -184,8 +185,10 @@ function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () =
       <Pick label="Severity" value={severity} options={SEVERITIES} onChange={setSeverity} />
       <NumberField label="Radius (km)" value={radius} min={0.1} max={20} step={0.1} onChange={setRadius} />
       <Strength type={disaster.type} water={strength.water_level_m} magnitude={strength.magnitude} onChange={(v) => setStrength({ ...strength, ...v })} />
-      <button className="btn-primary" disabled={busy}>Save changes</button>
-      <button type="button" className="btn-secondary" disabled={busy} onClick={() => patch({ status: 'CLOSED' })}>Close disaster</button>
+      <div className="row wide">
+        <button className="btn-primary" disabled={busy}>Save changes</button>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => patch({ status: 'CLOSED' })}>Close disaster</button>
+      </div>
       <ErrorNote text={error} />
     </form>
     <WhatIfPanel disaster={disaster} />
@@ -204,8 +207,8 @@ function ShelterEditor({ shelter, onDone }: { shelter: Shelter; onDone: () => vo
       <h3>{shelter.name} {shelter.flooded && <Badge value="IN_DANGER_ZONE" />}</h3>
       <NumberField label="Capacity" value={capacity} max={10000} onChange={setCapacity} />
       <NumberField label="People inside" value={occupancy} max={10000} onChange={setOccupancy} />
-      <label>Water in stock (l)<input type="number" min={0} max={1000000} step="any" placeholder="Not counted now" value={Number.isNaN(water) ? '' : water} onChange={(e) => setWater(e.target.valueAsNumber)} /></label>
-      <button className="btn-primary" disabled={busy}>Save</button>
+      <label>Water in stock (l)<input type="number" min={0} max={1000000} step="any" placeholder="Optional" value={Number.isNaN(water) ? '' : water} onChange={(e) => setWater(e.target.valueAsNumber)} /></label>
+      <button className="btn-secondary" disabled={busy}>Save</button>
       <ErrorNote text={error} />
     </form>
   );

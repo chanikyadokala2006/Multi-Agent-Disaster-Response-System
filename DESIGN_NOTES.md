@@ -94,3 +94,11 @@
 ## What changed from the first version
 
 The first version was a dashboard with simulated vehicles, no login, no database and no approval step. Its look, folder layout, ports and Docker files were kept. Automatic dispatch was removed because it breaks NFR-10. Unused packages were removed, the frontend was moved to TypeScript as Chapter 3 says, and Docker now starts the development website instead of an Nginx image on a port that was not mapped.
+
+## Look and layout
+
+- The app uses its own React components and one plain CSS file, `frontend/src/index.css`. There is no component library.
+- All colours are named at the top of that file, once for light and once for dark. Light is the default because it is easier to read on a projector.
+- Red means critical, amber means attention, green means fine or approve. Blue is for things you can press. Each status also has a word or letter, so nobody has to rely on colour.
+- The font is Public Sans, which was made for government websites. It is part of the app, so it also works without internet.
+- The street map on the login page is made from the same OpenStreetMap roads that the agents use. The route on it is an example.
