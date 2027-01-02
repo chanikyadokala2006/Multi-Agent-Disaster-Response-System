@@ -6,7 +6,7 @@ column that the database keeps in step with them.
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, String, Text, false
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, String, Text, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -58,6 +58,27 @@ class Disaster(Base):
     water_level_m: Mapped[float] = mapped_column(Float, default=0.0)   # GUESS: input for severity
     magnitude: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")  # GUESS: earthquakes only
     simulated: Mapped[bool] = mapped_column(default=False)             # GUESS
+    # GUESS: a disaster that the app found by itself. An official confirms it and marks the danger area.
+    area_known: Mapped[bool] = mapped_column(default=True, server_default=true())
+    confirmed: Mapped[bool] = mapped_column(default=True, server_default=true())
+    measured: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")  # rain in mm, gust in km/h or shaking, see agents/watch.py
+
+
+class Detection(Base):  # GUESS: signs of a disaster in the outside sources, and what became of them
+    __tablename__ = "detections"
+    __table_args__ = (one_of("severity", SEVERITIES), one_of("status", ("WATCHING", "RECORDED", "OVER")))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    type: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="WATCHING")
+    severity: Mapped[str] = mapped_column(String(20))
+    headline: Mapped[str] = mapped_column(String(300))
+    signs: Mapped[str] = mapped_column(Text)  # JSON: source, text and link of each sign
+    signs_now: Mapped[bool] = mapped_column(default=True)
+    disaster_id: Mapped[int | None] = mapped_column(ForeignKey("disasters.id"))
+    simulated: Mapped[bool] = mapped_column(default=False)
+    happened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # earthquakes only
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class SOSRequest(Base):

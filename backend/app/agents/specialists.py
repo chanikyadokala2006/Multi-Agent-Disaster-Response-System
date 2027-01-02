@@ -26,6 +26,16 @@ NEWS_LEVEL_TOLERANCE_M = 0.75
 
 
 LEVEL_STARTS = {"CRITICAL": 80, "HIGH": 55, "MEDIUM": 30}
+LEVELS = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+CLASSES = {  # the measured value from which a disaster is at least MEDIUM, HIGH and CRITICAL. Sources in watch.py
+    "FLOOD": (64.5, 115.6, 204.5),  # mm of rain in 24 hours: heavy, very heavy, extremely heavy
+    "CYCLONE": (62, 89, 118),       # km/h: cyclonic storm, severe, very severe. We compare the strongest gust
+    "EARTHQUAKE": (5, 6, 7.5)}      # shaking in the city on the Mercalli scale. 5 is "felt by nearly everyone"
+
+
+def measured_level(kind: str, value: float) -> str | None:
+    """The severity that a measurement stands for, or None if it is too low to count."""
+    return next((level for limit, level in zip(reversed(CLASSES.get(kind, ())), reversed(LEVELS)) if value >= limit), None)
 
 
 def level_for(score: int) -> str:
@@ -261,6 +271,12 @@ class AssessmentAgent(Agent):
 
     @staticmethod
     def strength(d):
+        level, usual = measured_level(d.get("type", "FLOOD"), d.get("measured", 0)), AssessmentAgent._by_size(d)
+        # What the outside sources measured counts, if it says more than the size of the danger area
+        return {"measured strength": LEVEL_STARTS[level]} if level and LEVEL_STARTS[level] > sum(usual.values()) else usual
+
+    @staticmethod
+    def _by_size(d):
         size = min(25, round(d["radius_km"] * 8))
         match d.get("type", "FLOOD"):
             case "EARTHQUAKE":

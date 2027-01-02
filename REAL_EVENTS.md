@@ -4,8 +4,8 @@ Two of the five test scenarios replay real disasters in Visakhapatnam. The flood
 
 | Scenario | Real events | Invented events |
 |---|---|---|
-| Cyclone Hudhud, October 2014 | 11 | 10 |
-| Cyclone Gulab floods, September 2021 | 13 | 8 |
+| Cyclone Hudhud, October 2014 | 14 | 10 |
+| Cyclone Gulab floods, September 2021 | 15 | 8 |
 
 On the **Testing** page every event is marked **Real** or **Invented**, with a link to its source. The timelines are in `backend/app/services/real_events.py`. All times are Indian time.
 
@@ -40,6 +40,23 @@ On the **Testing** page every event is marked **Real** or **Invented**, with a l
 | Chavulamadam bridge was cut off by water. | [The Hindu, September 2021](https://www.inkl.com/news/cyclone-gulab-leaves-a-trail-of-destruction-in-north-coastal-andhra) |
 | The airport was waterlogged, partly by water released from the Meghadri Gedda reservoir. Boarding was delayed for a time. | [Lokmat Times, 27 September 2021](https://www.lokmattimes.com/national/cyclone-gulab-visakhapatnam-airport-faces-severe-waterlogging/amp) |
 
+## How the replays show automatic detection
+
+Both replays begin with automatic checks. Each one gives the app the storm position, rain and wind of that moment, and the app judges them with the same rules as live data. The results are not written into the replay.
+
+| Check (India time) | Cyclone position | Rain in 24 h | Gusts | What the app does |
+|---|---|---|---|---|
+| 11 October 2014, 05:30 | 332 km away | 0 mm | 44 km/h | Watches |
+| 11 October 2014, 11:30 | 283 km away | 0 mm | 66 km/h | Records a cyclone, about a day before it crossed the coast |
+| 12 October 2014, 05:30 | 116 km away | 24 mm | 118 km/h | Calls it more serious |
+| 26 September 2021, 17:30 | 156 km away | 11 mm | 32 km/h | Watches |
+| 26 September 2021, 23:30 | 67 km away | 58 mm | 71 km/h | Records a cyclone |
+| 27 September 2021, 02:00 | 67 km away | 126 mm | 76 km/h | Records a flood |
+
+- Storm positions: [GDACS, Hudhud](https://www.gdacs.org/report.aspx?eventid=1000103&episodeid=19&eventtype=TC) and [GDACS, Gulab](https://www.gdacs.org/report.aspx?eventid=1000834&episodeid=24&eventtype=TC).
+- Rain and wind: [Open-Meteo archive](https://open-meteo.com/en/docs/historical-weather-api), for the centre of the city. It is calculated by a weather model after the event. It shows less than the instruments did, for example gusts of 151 km/h during Hudhud when 260 km/h was measured. Live data on the day could have been different.
+- Each replay has only these checks. Live, the app would check every five minutes and would also have recorded a flood during Hudhud, at about 09:00 on 12 October.
+
 ## What is not real
 
 - **Calls for help.** Single calls were never published. They are written for places or kinds of damage that the sources report.
@@ -50,7 +67,7 @@ On the **Testing** page every event is marked **Real** or **Invented**, with a l
 
 ## What the replay of Hudhud shows about the app
 
-The app rates a cyclone by its water level and the size of the circle. It has no field for wind. So with only a few open requests, the agents rate the peak of Hudhud as medium, although winds of 170 to 180 km/h did most of the damage. An official can set a higher severity by hand. A wind speed field would fix this.
+Until version 6, the app rated a cyclone only by its water level and the size of the circle, so the agents called the peak of Hudhud medium. Since version 7 they also use the measured wind, and call it critical. A cyclone that an official adds by hand still has no wind speed.
 
 ## Where the sources disagree
 

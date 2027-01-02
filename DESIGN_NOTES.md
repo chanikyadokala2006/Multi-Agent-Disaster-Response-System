@@ -6,12 +6,12 @@
 |---|---|---|
 | FR-01 Login and roles | Built | Four roles, checked on the server. Public sign-up creates citizens only. |
 | FR-02 Dashboards by role | Built | The government screen opens on a briefing and one ranked list of decisions. |
-| FR-03 Disaster records | Built | Create, update, close. |
+| FR-03 Disaster records | Built | Found automatically from four public sources. Officials confirm, update and close, or add one by hand as a backup. |
 | FR-04 SOS requests | Built | |
 | FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals, rescue teams and closed roads. |
 | FR-06 Hospital capacity | Built | Beds, ICU, ambulances, medical kits and fuel. |
 | FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
-| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Wind is not counted, so a windy cyclone such as Hudhud is rated too low. Uses the rain forecast for real floods and cyclones. |
+| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Measured rain, wind or shaking counts if it points to something worse. Uses the rain forecast for real floods and cyclones. |
 | FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. Avoids closed roads. One-way streets are ignored. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
@@ -27,7 +27,7 @@
 | Asked for | Status | How it works here |
 |---|---|---|
 | Situation reports for decision-makers | Built | **Report** page, from live records and fixed sentences. Print it or save it as text. |
-| Predict the effect before the peak | Partly | **What if it grows?** works out which hospitals, shelters, roads and plans a bigger disaster would hit. The official chooses the size; it does not forecast the disaster itself. |
+| Predict the effect before the peak | Partly | **What if it grows?** works out which hospitals, shelters, roads and plans a bigger disaster would hit. The official chooses the size; it does not forecast the disaster itself. Automatic detection can record a cyclone before it arrives: in the replay, Hudhud about a day before. |
 | Roadblocks and rerouting | Built | An official closes a road. All plans avoid it, and people already on their way get a new route after approval. |
 | Turn messages into categorised requests | Built | A triage agent drafts, an official confirms. The rules read English; with an AI key other languages work too. Messages are pasted in, because no SMS or social media service is connected. |
 | Forecast when supplies run out | Built | Water, fuel and medical kits. The resource agent recommends an order below 24 hours. |
@@ -59,6 +59,9 @@
 18. **Many places.** With more than 25 suitable places, the agents compare routes to the 25 nearest in a straight line. The AI agents see the 12 nearest.
 19. **Several officials.** One official would become the bottleneck, so officials share one list and claim requests. Splitting the requests equally or by area was not chosen, because requests get stuck when one official is away or one area is hit hardest. A claim lasts two minutes, which is a guess. It is a short hold in memory and is not in the audit trail; the decision itself is, with the official's name. A page that only stands open claims nothing. A request that nobody has claimed can still be decided directly.
 20. **Admin.** Chapter 3 has no admin role, so the admin is a government official with one extra right. Removing access keeps the account, because past decisions point to it. There is no page for changing a password yet.
+21. **Finding disasters.** The design names no source. The WatchAgent, which is an addition to the agents in Chapter 4, uses four that are free and need no key. It records a disaster when a strong value is measured or two sources agree. The limits for rain and wind are those of the India Meteorological Department. Expected shaking uses a published formula (Allen, Wald and Worden, 2012) that was made for other kinds of ground. The distances of 300 and 500 km for cyclones and 30 km for fires are guesses.
+22. **A found disaster has no place yet.** The sources describe the whole city. Treating all of it as dangerous would rule out every hospital and shelter, so a found disaster has no danger area until an official marks one. It closes nothing until then, and citizens see it only after an official confirms it.
+23. **Fires from satellites.** NASA FIRMS would show smaller fires, but it needs a key, and the steel plant and the refinery in the city could look like fires. It is not used.
 
 ## Differences from Chapter 3
 

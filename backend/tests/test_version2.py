@@ -216,14 +216,15 @@ def test_a_database_from_the_first_version_is_upgraded(client, db, gov):
         pytest.skip("The first version was delivered with SQLite")
     client.post("/api/news", json={"source": "old", "content": "kept"}, headers=gov)
     with engine.begin() as connection:  # turn the file back into what version 1 created
-        for statement in ("DROP TABLE ai_reviews", "DROP TABLE restock_orders", "DROP TABLE public_messages", "DROP TABLE road_closures",
+        for statement in ("DROP TABLE detections", "DROP TABLE ai_reviews", "DROP TABLE restock_orders", "DROP TABLE public_messages", "DROP TABLE road_closures",
                           "DROP TABLE weather_readings", "DROP TABLE alembic_version", "DROP INDEX ix_news_reports_url",
                           "ALTER TABLE news_reports DROP COLUMN url", "ALTER TABLE sos_requests DROP COLUMN anonymised",
                           *(f"ALTER TABLE {table} DROP COLUMN {name}" for table, name in (
                               ("disasters", "magnitude"), ("sos_requests", "official_choices"), ("hospitals", "kits_per_day"),
                               ("hospitals", "fuel_l"), ("hospitals", "fuel_per_day"), ("hospitals", "counted_at"),
                               ("shelters", "water_l"), ("shelters", "counted_at"), ("hospitals", "start_values"), ("shelters", "start_values"),
-                              ("rescue_teams", "start_values"), ("simulation_runs", "scenario"), ("users", "is_admin")))):
+                              ("rescue_teams", "start_values"), ("simulation_runs", "scenario"), ("users", "is_admin"),
+                              ("disasters", "area_known"), ("disasters", "confirmed"), ("disasters", "measured")))):
             connection.execute(text(statement))
     with TestClient(app):
         assert db.scalar(select(NewsReport.content)) == "kept"

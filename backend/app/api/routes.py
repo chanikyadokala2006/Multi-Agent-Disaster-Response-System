@@ -15,7 +15,7 @@ from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                RestockOrder, RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import check_password, close_session, hash_password, open_session, remove_access, user_for_token
-from app.services import ai_review, cap, claims, external, importer, messages, report, scenario, spatial, supplies, whatif, workflow
+from app.services import ai_review, cap, claims, detector, external, importer, messages, report, scenario, spatial, supplies, whatif, workflow
 from app.services.geo import AREA, OUTSIDE, ROADS, closed_links, in_area
 from app.services.realtime import hub
 
@@ -214,7 +214,10 @@ def put_back(user: User) -> None:
 @router.get("/situation")
 def situation(db: Db, user: AnyUser):
     """Facilities and active disasters. Team positions are for officials and medical staff only."""
-    data = {"disasters": listing(db, select(Disaster).where(Disaster.status == "ACTIVE")),
+    active = select(Disaster).where(Disaster.status == "ACTIVE")
+    if user.role in ("CITIZEN", "NEWS"):  # the app may be wrong, so the public sees a disaster once an official agrees
+        active = active.where(Disaster.confirmed)
+    data = {"disasters": listing(db, active),
             "hospitals": listing(db, select(Hospital).order_by(Hospital.id)),
             "shelters": listing(db, select(Shelter).order_by(Shelter.id))}
     for name, table in (("hospitals", Hospital), ("shelters", Shelter)):
@@ -381,6 +384,18 @@ class DisasterUpdate(Body):
     radius_km: float | None = Field(None, gt=0, le=20)
     water_level_m: float | None = Field(None, ge=0, le=20)
     magnitude: float | None = Field(None, ge=0, le=10)
+    lat: float | None = None  # with lon: the centre of the danger area
+    lon: float | None = None
+
+    @model_validator(mode="after")
+    def whole_place(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("A place needs both lat and lon")
+        if self.lat is not None and not in_area(self.lat, self.lon):
+            raise ValueError(OUTSIDE)
+        if self.lat is not None and self.radius_km is None:
+            raise ValueError("A danger area needs a size")
+        return self
 
 
 @router.post("/disasters", status_code=201)
@@ -401,16 +416,32 @@ def update_disaster(disaster_id: RowId, body: DisasterUpdate, db: Db, user: Offi
     changes = body.model_dump(exclude_none=True)
     with workflow.LOCK:
         disaster = found(db.get(Disaster, disaster_id, populate_existing=True), "Disaster")
+        false_alarm = not disaster.confirmed and body.status == "CLOSED"
         for field, value in changes.items():
             setattr(disaster, field, value)
+        disaster.confirmed = True  # an official has looked at it, so the app no longer changes its severity by itself
+        disaster.area_known = disaster.area_known or body.lat is not None
         if disaster.status == "CLOSED":
             db.execute(update(Recommendation).where(Recommendation.disaster_id == disaster_id,
                                                     Recommendation.status == "PENDING").values(status="SUPERSEDED"))
-        workflow.audit(db, "DISASTER_UPDATED", {"disaster_id": disaster_id, **changes}, user)
+        workflow.audit(db, "DISASTER_FALSE_ALARM" if false_alarm else "DISASTER_UPDATED", {"disaster_id": disaster_id, **changes}, user)
         db.commit()
     workflow.analyse(SessionLocal, f"Disaster {disaster_id} was updated")
     hub.publish("everything")
     return workflow.as_dict(disaster)
+
+
+@router.get("/detection")
+def detection(db: Db, _: Official):
+    """What the app watches, what it has found and why."""
+    return detector.overview(db)
+
+
+@router.post("/detection/check")
+def check_sources(db: Db, _: Official):
+    """Look now, instead of waiting for the next regular check."""
+    detector.check()
+    return detector.overview(db)
 
 
 class Growth(Body):

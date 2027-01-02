@@ -1,8 +1,9 @@
-import { AlertOctagon, CloudRain, Play, Waves } from 'lucide-react';
+import { AlertOctagon, Play, Waves } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { loadSession, request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import DecisionDesk from '../components/DecisionDesk';
+import { DetectionPanel, FoundDisaster, useDetection } from '../components/Detection';
 import { Closures, WhatIfPanel } from '../components/DisasterTools';
 import ImportPanel, { FromFile } from '../components/ImportPanel';
 import LogFeed from '../components/LogFeed';
@@ -16,7 +17,7 @@ import { SupplyList } from '../components/Supplies';
 import TestEvents, { isReal, SCENARIO_NAMES, ScenarioPick, type Scenario } from '../components/TestEvents';
 import { Badge, Empty, ErrorNote, LongList, NumberField, Panel, Pick } from '../components/ui';
 import { words } from '../logic';
-import type { Disaster, ImportKind, NewsRefresh, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
+import type { Disaster, ImportKind, NewsRefresh, Point, Recommendation, Severity, Shelter, Simulation, Situation, Sos } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
@@ -33,12 +34,19 @@ export default function Government() {
   const refresh = () => { situation.reload(); sos.reload(); recs.reload(); };
   const tabs = TABS.filter((t) => t !== 'Officials' || loadSession()?.admin);
   const testing = situation.data?.disasters.some((d) => d.simulated);
+  const unchecked = situation.data?.disasters.filter((d) => !d.confirmed) ?? [];
 
   return (
     <div className="workspace">
       <div className="side">
         <Sections names={tabs} current={tab} counts={{ Decisions: recs.data?.length }} onChoose={setTab} />
         {testing && <p className="test-strip"><strong>Test scenario active.</strong> This is practice, not a real emergency.</p>}
+        {unchecked.map((d) => (
+          <div key={d.id} className="found-strip" role="alert">
+            <p><strong>{words(d.type)} found automatically{d.simulated && ' (test)'}.</strong> Please check it.</p>
+            {tab !== 'Disasters and roads' && <button className="btn-secondary small" onClick={() => setTab('Disasters and roads')}>Open</button>}
+          </div>
+        ))}
       </div>
       <div className="content">
       <ErrorNote text={situation.error || sos.error || recs.error} />
@@ -129,38 +137,64 @@ function Requests({ rows, onDone, extra }: { rows: Sos[]; onDone: () => void; ex
 
 function Disasters({ situation, onDone, extra, closuresExtra }: { situation?: Situation; onDone: () => void; extra: ReactNode; closuresExtra: ReactNode }) {
   const rows = situation?.disasters ?? [];
-  const [form, setForm] = useState({ type: 'FLOOD' as (typeof TYPES)[number], severity: 'MEDIUM' as Severity, lat: 17.735, lon: 83.275, radius_km: 1.5, water_level_m: 1, magnitude: 5.5 });
-  const { busy, error, run } = useAction();
-  const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
-  const submit = (e: FormEvent) => { e.preventDefault(); 
-    const water = form.type === 'FLOOD' || form.type === 'CYCLONE';
-    run(() => request('/disasters', 'POST', { ...form, water_level_m: water ? form.water_level_m : 0, magnitude: form.type === 'EARTHQUAKE' ? form.magnitude : 0 })).then(onDone);
-  };
+  const detection = useDetection();
+  const [place, setPlace] = useState<Point>([17.735, 83.275]);
+  const done = () => { onDone(); detection.reload(); };
+  const foundFor = (d: Disaster) => detection.data?.recorded.find((r) => r.disaster_id === d.id);
   return (
-    <div className="split even">
-      <div className="stack">
-      <Panel title="Report a disaster">
-        <p className="dim">Use this when a real disaster happens. Click the map to put the purple X where it is, then fill in the boxes below. "How far" is the distance from the X to the edge of the danger.</p>
-        <SituationMap situation={situation} picked={[form.lat, form.lon]} onPick={([lat, lon]) => set({ lat, lon })} />
-        <form className="fields" onSubmit={submit}>
-          <Pick label="What happened?" value={form.type} options={TYPES} onChange={(type) => set({ type })} />
-          <Pick label="How serious?" value={form.severity} options={SEVERITIES} onChange={(severity) => set({ severity })} />
-          <NumberField label="How far? (km)" value={form.radius_km} min={0.1} max={20} step={0.1} onChange={(radius_km) => set({ radius_km })} />
-          <Strength type={form.type} water={form.water_level_m} magnitude={form.magnitude} onChange={set} />
-          <button className="btn-primary wide" disabled={busy}>Report disaster</button>
-        </form>
-        <ErrorNote text={error} />
-      </Panel>
-      </div>
-      <div className="stack">
-      <Panel title="Disasters happening now" extra={extra}>
-        {rows.length === 0 && <Empty>None right now. When you report one, it appears here.</Empty>}
-        {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} onDone={onDone} />)}
-      </Panel>
-      <Closures rows={situation?.closures ?? []} place={[form.lat, form.lon]} onDone={onDone} extra={closuresExtra} />
-      <WeatherPanel />
+    <div className="stack">
+      <DetectionPanel {...detection} />
+      <div className="split even">
+        <div className="stack">
+          <Panel title="Map">
+            <p className="dim">Click the map to move the purple X. It sets the place of a danger area or a closed road.</p>
+            <SituationMap situation={situation} picked={place} onPick={setPlace} />
+          </Panel>
+          <ByHand place={place} onDone={done} extra={extra} />
+        </div>
+        <div className="stack">
+          <Panel title="Disasters happening now">
+            {rows.length === 0 && <Empty>None right now. When the app finds one, it appears here by itself.</Empty>}
+            {rows.map((d) => {
+              const found = foundFor(d);
+              return (
+                <div key={d.id} className="stack">
+                  {found && (!d.confirmed || !d.area_known) && <FoundDisaster disaster={d} found={found} place={place} onPlace={setPlace} onDone={done} />}
+                  {d.confirmed && d.area_known && <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} why={found?.headline} onDone={done} />}
+                </div>
+              );
+            })}
+          </Panel>
+          <Closures rows={situation?.closures ?? []} place={place} onDone={onDone} extra={closuresExtra} />
+        </div>
       </div>
     </div>
+  );
+}
+
+/** A backup for what the sources cannot see, such as a burst dam or a building fire. */
+function ByHand({ place, onDone, extra }: { place: Point; onDone: () => void; extra: ReactNode }) {
+  const [form, setForm] = useState({ type: 'FLOOD' as (typeof TYPES)[number], severity: 'MEDIUM' as Severity, radius_km: 1.5, water_level_m: 1, magnitude: 5.5 });
+  const { busy, error, run } = useAction();
+  const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const water = form.type === 'FLOOD' || form.type === 'CYCLONE';
+    run(() => request('/disasters', 'POST', { ...form, lat: place[0], lon: place[1], water_level_m: water ? form.water_level_m : 0, magnitude: form.type === 'EARTHQUAKE' ? form.magnitude : 0 })).then(onDone);
+  };
+  return (
+    <details className="glass-panel panel">
+      <summary>Did the app miss a disaster? Add it by hand</summary>
+      <p className="dim">You normally do not need this. Use it for what the sources cannot see, such as a burst dam or a building fire. Put the purple X on the place first. "How far" is the distance from the X to the edge of the danger.</p>
+      <form className="fields" onSubmit={submit}>
+        <Pick label="What happened?" value={form.type} options={TYPES} onChange={(type) => set({ type })} />
+        <Pick label="How serious?" value={form.severity} options={SEVERITIES} onChange={(severity) => set({ severity })} />
+        <NumberField label="How far? (km)" value={form.radius_km} min={0.1} max={20} step={0.1} onChange={(radius_km) => set({ radius_km })} />
+        <Strength type={form.type} water={form.water_level_m} magnitude={form.magnitude} onChange={set} />
+        <div className="row wide"><button className="btn-primary" disabled={busy}>Add disaster</button>{extra}</div>
+      </form>
+      <ErrorNote text={error} />
+    </details>
   );
 }
 
@@ -171,7 +205,7 @@ function Strength({ type, water, magnitude, onChange }: { type: string; water: n
   return <NumberField label="Water depth (m)" value={water} max={20} step={0.1} onChange={(v) => onChange({ water_level_m: v })} />;
 }
 
-function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () => void }) {
+function DisasterEditor({ disaster, why, onDone }: { disaster: Disaster; why?: string; onDone: () => void }) {
   const [severity, setSeverity] = useState(disaster.severity);
   const [radius, setRadius] = useState(disaster.radius_km);
   const [strength, setStrength] = useState({ water_level_m: disaster.water_level_m, magnitude: disaster.magnitude });
@@ -181,6 +215,7 @@ function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () =
     <div className="stack">
     <form className="fields rec" onSubmit={(e) => { e.preventDefault(); patch({ severity, radius_km: radius, ...strength }); }}>
       <h3>{words(disaster.type)} #{disaster.id} {disaster.simulated && '(test)'}</h3>
+      {why && <p className="dim wide">Found automatically. {why}.</p>}
       <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
       <NumberField label="How far? (km)" value={radius} min={0.1} max={20} step={0.1} onChange={setRadius} />
       <Strength type={disaster.type} water={strength.water_level_m} magnitude={strength.magnitude} onChange={(v) => setStrength({ ...strength, ...v })} />
@@ -210,19 +245,6 @@ function ShelterEditor({ shelter, onDone }: { shelter: Shelter; onDone: () => vo
       <button className="btn-secondary" disabled={busy}>Save</button>
       <ErrorNote text={error} />
     </form>
-  );
-}
-
-function WeatherPanel() {
-  const { data, error, reload } = useData<Weather | null>('/weather');
-  const action = useAction();
-  return (
-    <Panel title="Rain forecast" icon={<CloudRain size={18} color="var(--accent-cyan)" />}>
-      <p>{data ? `${data.rain_24h_mm} mm of rain expected in 24 hours. Checked with ${data.source}, ${new Date(data.fetched_at).toLocaleString()}.` : 'Not checked yet.'}</p>
-      <p className="dim">Checks the real weather for this area. If heavy rain is coming, the app rates a flood or cyclone as more serious. Tests are not affected.</p>
-      <ErrorNote text={error || action.error} />
-      <button className="btn-secondary" disabled={action.busy} onClick={() => action.run(() => request('/weather/refresh', 'POST')).then(reload)}>Check the rain forecast</button>
-    </Panel>
   );
 }
 

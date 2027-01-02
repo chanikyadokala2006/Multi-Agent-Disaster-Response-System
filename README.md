@@ -1,6 +1,6 @@
 # Multi-Agent Disaster Response System
 
-A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The app starts with invented hospitals, shelters and teams, and you can replace them with your own files. Do not use it for real emergencies.
+A university prototype of an agentic AI system. A team of AI agents works out how to respond to each request for help, so that the person in charge can decide faster. The app watches public sources and records a disaster by itself when one begins. The agents only recommend. Fixed safety rules check them, and a government official approves or rejects every plan. The app starts with invented hospitals, shelters and teams, and you can replace them with your own files. Do not use it for real emergencies.
 
 ## Download and run it
 
@@ -50,6 +50,26 @@ The first run needs the internet and takes a few minutes. When the window says s
 | News | news@demo.local | demo1234 |
 
 These accounts are for a demo on your own computer. Set `DEMO_PASSWORD` before the first run to change the password. To start again with fresh data, stop the app and delete `backend/disaster.db`.
+
+## How disasters are found
+
+Nobody has to enter a disaster. Every five minutes, while the app runs, it reads four free sources. They need no account and no key.
+
+| Source | What it watches | A disaster is recorded when |
+|---|---|---|
+| [Open-Meteo](https://open-meteo.com/) | Rain and wind in the city | 115.6 mm of rain in 24 hours, or gusts of 89 km/h |
+| [USGS](https://earthquake.usgs.gov/) | Earthquakes within 500 km | The expected shaking in the city is 5 or more on the Mercalli scale |
+| [GDACS](https://www.gdacs.org/) | Cyclones and large fires | A cyclone within 300 km and gusts of 62 km/h, or a large fire inside the covered area |
+| [NDMA Sachet](https://sachet.ndma.gov.in/) | Official Indian warnings | An orange or red warning, and 64.5 mm of rain or gusts of 62 km/h |
+
+- **False alarms:** one weak sign is only shown as "Watching". After a disaster is recorded, an official presses **Yes, it is real** or **False alarm**. Citizens do not see it, and no alert is sent, before that.
+- **Duplicates:** the same event is recorded once. A false alarm stays closed unless the signs get worse, or end and come back.
+- **Where it is:** the sources cover the whole city, not single streets. So an official marks the danger area on the map. After three calls for help, the app suggests one.
+- **If a source fails,** the page says so and the others go on.
+
+What it cannot find: building fires, small forest fires, a burst dam, a short cloudburst over one area, and an earthquake before it happens. Use **Add it by hand** for those. Sachet is the website of the authority and not a documented service for apps, so it may change. No serious warning for the city has been seen live yet, so that part is only tested with made-up answers.
+
+`results/detection_check.md` shows what the same rules find in the weather of 2010 to 2025: 9 floods and 8 cyclones, among them Hudhud and Gulab.
 
 ## Turn on the AI agents
 
@@ -104,7 +124,7 @@ With an AI key, the text of imported requests, messages and news also goes to th
 ## Five-minute demo
 
 1. Open two browser tabs. Log in as Government in one and Citizen in the other. Each tab keeps its own login.
-2. Government: open **Testing** and choose a disaster and press **Start test**. Cyclone Hudhud (2014) and the Cyclone Gulab floods (2021) replay real disasters, and every event is marked real or invented. The sources are in `REAL_EVENTS.md`. This only creates events to respond to. While a test runs, a yellow note says so on every Government page. Go back to **Decisions**.
+2. Government: open **Testing** and choose a disaster and press **Start test**. Cyclone Hudhud (2014) and the Cyclone Gulab floods (2021) replay real disasters, and every event is marked real or invented. The first events show how the app finds the cyclone by itself from the measurements of that day. The sources are in `REAL_EVENTS.md`. This only creates events to respond to. While a test runs, a yellow note says so on every Government page. Go back to **Decisions**.
 3. Government: read the **Briefing**, then the open decision. It shows what approval will do, what is not covered, what each agent found, and the route on the map.
 4. Citizen: click the map and press **Send SOS**. The alerts list stays empty.
 5. Government: pick that SOS in the list and press **Approve**. The next most urgent decision opens by itself. The alert appears in the Citizen tab straight away.
@@ -123,7 +143,7 @@ The Government menu is on the left on a computer, and in a row that scrolls side
 | Decisions | Read the briefing, then approve, change or reject each plan. The most urgent is first |
 | Messages | Turn SMS, call notes and social media posts into requests, or send them to the news check. The app does not receive messages by itself, so paste them in |
 | Requests | See every SOS and mark finished ones as resolved, which frees the team |
-| Disasters and roads | Record a flood, cyclone, earthquake or wildfire, close and open roads, and see what a bigger disaster would do |
+| Disasters and roads | See what the app watches and has found, confirm a disaster and mark its danger area, add one by hand, close and open roads, and see what a bigger disaster would do |
 | Shelters and supplies | Edit shelter numbers, and see when water, fuel and medical kits run out |
 | News and alerts | Check news claims, and download public alerts in the standard CAP format |
 | Import data | Add many rows from a file, or bring the sample data back |
@@ -142,13 +162,13 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 
 | Service | How to use it | Source |
 |---|---|---|
-| Rain forecast | Government, **Disasters and roads**, **Check the rain forecast** | Open-Meteo, no key needed |
+| Automatic detection | Runs by itself. **Check now** on **Disasters and roads** looks at once. The rain forecast comes with it | Open-Meteo, USGS, GDACS and NDMA Sachet, no key needed |
 | News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
 | Real roads | Already included. To update them, run `scripts/download_roads.py` with the Python in `backend/.venv`, then restart | OpenStreetMap, in `backend/data/roads.json` |
 
 Road data © OpenStreetMap contributors, available under the [Open Database Licence](https://www.openstreetmap.org/copyright).
 
-Citizen names, notes and locations are never sent to these three services. The AI service, if you turn it on, gets the request text as described above. The browser loads map pictures from OpenStreetMap. The font is part of the app.
+Citizen names, notes and locations are never sent to these services. Detection sends only the position of the city centre. The AI service, if you turn it on, gets the request text as described above. The browser loads map pictures from OpenStreetMap. The font is part of the app.
 
 ## Services and software: free, open source and paid
 
@@ -163,8 +183,10 @@ Checked on 31 December 2026. Prices and limits change, so follow the links befor
 | [Groq](https://console.groq.com/docs/models) | Runs the AI models. Optional, needs a key | Free plan with daily limits. Paid plans charge for use | The service is not. The models are open: GPT-OSS 120B and 20B, and Qwen3.8 27B (Apache 2.0) |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map pictures, roads, example hospitals and schools | Free, with credit to OpenStreetMap | Open data (ODbL) |
 | [Overpass API](https://overpass.private.coffee/) | Downloads new road data, only when you run the script | Free | Yes |
-| [Open-Meteo](https://open-meteo.com/en/terms) | Rain forecast | Free for non-commercial use, under 10,000 calls a day. Commercial use is paid | Yes, and the data is CC BY 4.0 |
-| [GDACS](https://www.gdacs.org/) | Disaster news feed | Free | Public feed |
+| [Open-Meteo](https://open-meteo.com/en/terms) | Rain and wind, now and forecast | Free for non-commercial use, under 10,000 calls a day. Commercial use is paid | Yes, and the data is CC BY 4.0 |
+| [GDACS](https://www.gdacs.org/) | Disaster news, cyclones and large fires | Free | Public feed |
+| [USGS](https://earthquake.usgs.gov/fdsnws/event/1/) | Earthquakes | Free | Public data |
+| [NDMA Sachet](https://sachet.ndma.gov.in/) | Official warnings in India | Free | Public website |
 | [GitHub](https://github.com/pricing) | Stores the code and runs the tests | Free for this public repository | No |
 
 ### Used now: open source software (all free)
@@ -191,7 +213,7 @@ Checked on 31 December 2026. Prices and limits change, so follow the links befor
 
 ## Settings
 
-Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
+Put these in a `.env` file or set them before starting: `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_CALLS_PER_MINUTE`, `DATABASE_URL`, `DEMO_PASSWORD`, `RETENTION_DAYS` (30), `DETECT_MINUTES` (5, or 0 to turn detection off), `NEWS_FEEDS`, `NEWS_KEYWORDS`, `WEATHER_URL`, `ROADS_FILE`.
 
 ## Work on the code
 
@@ -250,6 +272,7 @@ The flood test takes about a minute and writes `results/flood_test.md`. GitHub a
 | `backend/app/services/ai_review.py` | Runs the AI team in the background and checks its choices |
 | `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
 | `backend/app/services/claims.py` | Which official is handling which request |
+| `backend/app/agents/watch.py`, `backend/app/services/detector.py` | The rules that recognise a disaster, and the sources they read |
 | `backend/app/services/external.py` | Weather and news services |
 | `backend/migrations` | Database changes, applied at startup |
 | `backend/app/services/scenario.py` | Plays the test scenarios. Also the invented scenarios and starting data |

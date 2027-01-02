@@ -5,16 +5,17 @@ Places are invented but stand next to real roads, so that routes on the real map
 """
 import json
 import threading
+from datetime import datetime, timezone
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models.tables import (Disaster, Hospital, NewsReport, PublicMessage, Recommendation, RescueTeam, RestockOrder,
+from app.models.tables import (Detection, Disaster, Hospital, NewsReport, PublicMessage, Recommendation, RescueTeam, RestockOrder,
                                RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
 from app.security import hash_password
-from app.services import messages, real_events, workflow
+from app.services import detector, messages, real_events, workflow
 from app.services.realtime import hub
 
 HOSPITALS = [  # name, lat, lon, beds, ICU, ambulances, kits
@@ -65,7 +66,8 @@ FLOOD_TIMELINE = [  # (simulated minute, action, data)
 ]
 
 EARTHQUAKE_TIMELINE = [
-    (0, "start", dict(type="EARTHQUAKE", severity="MEDIUM", lat=17.722, lon=83.292, radius_km=1.6, water_level_m=0, magnitude=5.8)),
+    (0, "observe", dict(quakes=[dict(magnitude=5.8, depth_km=10, lat=17.722, lon=83.292, time=datetime(2000, 1, 1, tzinfo=timezone.utc))])),
+    (1, "start", dict(type="EARTHQUAKE", severity="MEDIUM", lat=17.722, lon=83.292, radius_km=1.6, water_level_m=0, magnitude=5.8)),
     (2, "news", dict(source="District Control Room", content="Earthquake of magnitude 5.8 felt across the city.")),
     (4, *_sos(17.7215, 83.2905, "TRAPPED", "CRITICAL", 4, "Building collapsed, people under the rubble")),
     (6, "message", dict(channel="SMS", content="Please help, 3 people injured and bleeding near Eastgate Hospital, wall fell down")),
@@ -123,6 +125,8 @@ def seed(db: Session) -> None:
         db.add(User(name="Simulated citizens", email=SIM_EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(User.id).where(User.email == messages.SENDER_EMAIL)):
         db.add(User(name="Public messages", email=messages.SENDER_EMAIL, role="CITIZEN", password_hash="!"))
+    if not db.scalar(select(User.id).where(User.email == detector.EMAIL)):
+        db.add(User(name="Automatic detection", email=detector.EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(Hospital.id).limit(1)):
         add_places(db)
     db.commit()
@@ -150,6 +154,8 @@ def _fill_stocks(db: Session) -> None:
 
 def _close_test_records(db: Session) -> None:
     db.execute(update(Disaster).where(Disaster.simulated, Disaster.status == "ACTIVE").values(status="CLOSED"))
+    db.execute(update(Detection).where(Detection.simulated, Detection.signs_now).values(signs_now=False))
+    db.execute(update(Detection).where(Detection.simulated, Detection.status == "WATCHING").values(status="OVER"))
     db.execute(update(RoadClosure).where(RoadClosure.simulated, RoadClosure.status == "CLOSED").values(status="REOPENED"))
     db.execute(update(PublicMessage).where(PublicMessage.simulated, PublicMessage.status == "NEW").values(status="DISMISSED"))
 
@@ -288,12 +294,22 @@ def _apply(db: Session, run_id: int, official_id: int, action: str, data: dict) 
         workflow.analyse(SessionLocal, f"SOS {sos.id} arrived")
         return f"SOS #{sos.id}: {data['emergency_type']}, {data['severity']}, {data['people']} people. {data['note']}"
     with workflow.LOCK:
-        if action == "start":
-            disaster = Disaster(created_by=official_id, simulated=True, **data)
-            db.add(disaster)
+        if action == "observe":  # what the outside sources showed at this time, judged by the same rules as live data
+            news = detector.apply(db, {"storms": [], "fires": [], "quakes": [], **data}, simulated=True)
+            text = "Automatic check: " + (" ".join(news) or "no change.")
+        elif action == "start":
+            disaster = db.scalar(select(Disaster).where(Disaster.simulated, Disaster.status == "ACTIVE", Disaster.type == data["type"])
+                                 .order_by(Disaster.id.desc()).limit(1))
+            if disaster:  # the detector has found it, and now it is known where it is
+                for field, value in {**data, "severity": disaster.severity, "area_known": True, "confirmed": True}.items():
+                    setattr(disaster, field, value)
+                text = f"The danger area is marked: {_size(data)}"
+            else:
+                disaster = Disaster(created_by=official_id, simulated=True, **data)
+                db.add(disaster)
+                text = f"{data['type'].capitalize()} begins: {_size(data)}"
             db.flush()
             run.disaster_id = disaster.id
-            text = f"{data['type'].capitalize()} begins: {_size(data)}"
         elif action == "another":  # a second place hit by the same event
             db.add(Disaster(created_by=official_id, simulated=True, **data))
             text = f"{data['type'].capitalize()} in a second place: {_size(data)}"

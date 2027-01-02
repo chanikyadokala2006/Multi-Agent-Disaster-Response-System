@@ -9,6 +9,17 @@ export interface Claim { name: string; mine: boolean; seconds_left: number }
 export interface Disaster {
   id: number; type: string; severity: Severity; lat: number; lon: number; status: string;
   radius_km: number; water_level_m: number; magnitude: number; simulated: boolean;
+  area_known: boolean; confirmed: boolean; // both false when the app has just found it by itself
+}
+/** Signs of a disaster in the outside sources. */
+export interface Detected {
+  id: number; type: string; status: string; severity: Severity; headline: string; signs_now: boolean; simulated: boolean; disaster_id: number | null;
+  signs: { source: string; text: string; url: string | null }[];
+  suggested_area: { lat: number; lon: number; radius_km: number; calls: number } | null;
+}
+export interface Detection {
+  minutes: number; checked_at: string | null; watching: Detected[]; recorded: Detected[];
+  sources: { name: string; watches: string; ok: boolean | null; text: string }[];
 }
 export interface Hospital {
   id: number; name: string; lat: number; lon: number;
@@ -84,7 +95,6 @@ export interface AiStatus {
 export interface Overview {
   brief: { level: 'critical' | 'high'; text: string }[]; decided_24h: number; median_decision_seconds: number | null;
 }
-export interface Weather { rain_24h_mm: number; source: string; fetched_at: string }
 export interface NewsRefresh { items_read: number; added: number; keywords: string[]; failed: string[] }
 export interface RoadMap { source: string; lines: [Point, Point][] }
 interface RecBase { id: number; sos_request_id: number | null; disaster_id: number | null; status: string; created_at: string; claim?: Claim | null }

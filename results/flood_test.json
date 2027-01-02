@@ -1,6 +1,6 @@
 {
-  "started_utc": "2027-01-02T04:44:45+00:00",
-  "commit": "721d6f2",
+  "started_utc": "2027-01-02T05:20:51+00:00",
+  "commit": "04b5e34",
   "database": "sqlite",
   "python": "3.13.18",
   "roads": "OpenStreetMap",
@@ -69,28 +69,28 @@
     {
       "check": "The official's page received live updates",
       "passed": true,
-      "detail": "{'everything': 47, 'sos': 11, 'recommendations': 11}"
+      "detail": "{'everything': 47, 'sos': 11, 'recommendations': 11, 'detection': 1}"
     },
     {
       "check": "95% of ordinary requests finished in under 2 seconds",
       "passed": true,
-      "detail": "{'clients': 20, 'seconds': 20, 'requests': 2749, 'errors': 0, 'median_ms': 27.0, 'p95_ms': 146.1, 'max_ms': 382.0}"
+      "detail": "{'clients': 20, 'seconds': 20, 'requests': 2912, 'errors': 0, 'median_ms': 22.0, 'p95_ms': 120.8, 'max_ms': 353.5}"
     }
   ],
-  "sos_reply_ms": 6.3,
+  "sos_reply_ms": 6.2,
   "sos_to_recommendation_ms": {
-    "median": 66.6,
-    "max": 309.1
+    "median": 65.8,
+    "max": 341.7
   },
   "sos_plans_replaced_by_replanning": 58,
   "load_test": {
     "clients": 20,
     "seconds": 20,
-    "requests": 2749,
+    "requests": 2912,
     "errors": 0,
-    "median_ms": 27.0,
-    "p95_ms": 146.1,
-    "max_ms": 382.0
+    "median_ms": 22.0,
+    "p95_ms": 120.8,
+    "max_ms": 353.5
   },
   "timeline": [
     {
@@ -414,67 +414,67 @@
   ],
   "audit_for_live_sos": [
     {
-      "time": "2027-01-02T04:44:50.965305",
+      "time": "2027-01-02T05:20:57.629816",
       "user_id": 3,
       "action": "SOS_SUBMITTED",
       "details": "{\"sos_request_id\": 6, \"type\": \"TRAPPED\", \"severity\": \"HIGH\"}"
     },
     {
-      "time": "2027-01-02T04:44:51.032109",
+      "time": "2027-01-02T05:20:57.695832",
       "user_id": null,
       "action": "RECOMMENDATION_CREATED",
       "details": "{\"recommendation_id\": 54, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [], \"reason\": \"SOS 6 arrived\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:53.193508",
+      "time": "2027-01-02T05:20:59.884338",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 74, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [54], \"reason\": \"The danger zone grows: 2.6 m of water, radius 2.8 km\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:58.024766",
+      "time": "2027-01-02T05:21:04.720023",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 119, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [74], \"reason\": \"SOS 2 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:58.128425",
+      "time": "2027-01-02T05:21:04.817390",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 154, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [119], \"reason\": \"Recommendation 129 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:58.281335",
+      "time": "2027-01-02T05:21:04.981520",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 186, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [154], \"reason\": \"SOS 3 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:58.357951",
+      "time": "2027-01-02T05:21:05.064209",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 216, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [186], \"reason\": \"Recommendation 206 was approved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:58.431536",
+      "time": "2027-01-02T05:21:05.142771",
       "user_id": null,
       "action": "RECOMMENDATION_REPLACED",
       "details": "{\"recommendation_id\": 241, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"disaster_id\": null, \"replaces\": [216], \"reason\": \"SOS 5 was resolved\", \"agents\": [\"EvacuationAgent\", \"MedicalAgent\", \"RescueAgent\", \"ResourceAgent\"]}"
     },
     {
-      "time": "2027-01-02T04:44:58.489383",
+      "time": "2027-01-02T05:21:05.205056",
       "user_id": 1,
       "action": "RECOMMENDATION_APPROVED",
       "details": "{\"recommendation_id\": 241, \"kind\": \"SOS_RESPONSE\", \"sos_request_id\": 6, \"note\": \"\", \"accepted_gaps\": []}"
     },
     {
-      "time": "2027-01-02T04:44:58.489739",
+      "time": "2027-01-02T05:21:05.205477",
       "user_id": 1,
       "action": "ALERT_ISSUED",
       "details": "{\"alert_id\": 11, \"recommendation_id\": 241}"
     },
     {
-      "time": "2027-01-02T04:44:58.619987",
+      "time": "2027-01-02T05:21:05.346282",
       "user_id": 1,
       "action": "SOS_RESOLVED",
       "details": "{\"sos_request_id\": 6}"

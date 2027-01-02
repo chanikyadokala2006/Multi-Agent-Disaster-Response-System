@@ -94,6 +94,10 @@ button { font-family: inherit; }
 .section[aria-current] svg { color: inherit; }
 .section .tally { margin-left: auto; min-width: 24px; padding: 2px 6px; border-radius: 5px; background: var(--button); color: #fff; font-size: 0.82rem; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums; }
 .test-strip { padding: 9px 12px; border-radius: 8px; background: var(--warn-soft); font-size: 0.92rem; }
+.found-strip { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--accent-red); font-size: 0.92rem; }
+.found-strip .btn-secondary { margin-top: 8px; }
+.sources { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 20px; margin: 12px 0; padding: 0; }
+.sources li { border-top: 1px solid var(--border-color); padding-top: 8px; }
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .split.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .split > .stack > * + * { margin-top: 16px; }
@@ -307,7 +311,7 @@ legend { font-weight: 600; font-size: 0.95rem; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print {
   :root, :root[data-theme='dark'] { --bg-primary: #fff; --bg-card: #fff; --text-main: #000; --text-muted: #333; }
-  .navbar, .sections, .test-strip, .no-print { display: none !important; }
+  .navbar, .sections, .test-strip, .found-strip, .no-print { display: none !important; }
   .workspace, .report { display: block; }
   .page, .panel { padding: 0; }
   .glass-panel { border: none; }

@@ -61,6 +61,11 @@ class CoordinatorAgent:
         def say(level: str, text: str) -> None:
             lines.append({"level": level, "text": text})
 
+        for d in state["disasters"]:
+            if not d["confirmed"]:
+                say("critical", f"The app found a {d['type'].lower()} by itself. Check it on the Disasters and roads page.")
+            elif not d["area_known"]:
+                say("high", f"Nobody has marked where the {d['type'].lower()} is, so the agents treat no place as dangerous yet.")
         plans = [w["content"] for w in waiting if w["kind"] == "SOS_RESPONSE"]
         moved = sum(w["kind"] == "REDIRECT" for w in waiting)
         if moved:

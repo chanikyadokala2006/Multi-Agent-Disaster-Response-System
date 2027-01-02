@@ -1,6 +1,6 @@
 # Flood scenario test results
 
-Run 2027-01-02T04:44:45+00:00 UTC, commit 721d6f2, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
+Run 2027-01-02T05:20:51+00:00 UTC, commit 04b5e34, sqlite, OpenStreetMap roads, Python 3.13.18, Linux x86_64, 4 cores.
 
 The places, people and events are simulated. A script played the official's part.
 
@@ -20,15 +20,15 @@ The places, people and events are simulated. A script played the official's part
 | No shelter over capacity, no negative stock | Pass |  |
 | A second decision on the same recommendation was refused | Pass | HTTP 409 |
 | The citizen had no alert before approval and one after | Pass |  |
-| The official's page received live updates | Pass | {'everything': 47, 'sos': 11, 'recommendations': 11} |
-| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 2749, 'errors': 0, 'median_ms': 27.0, 'p95_ms': 146.1, 'max_ms': 382.0} |
+| The official's page received live updates | Pass | {'everything': 47, 'sos': 11, 'recommendations': 11, 'detection': 1} |
+| 95% of ordinary requests finished in under 2 seconds | Pass | {'clients': 20, 'seconds': 20, 'requests': 2912, 'errors': 0, 'median_ms': 22.0, 'p95_ms': 120.8, 'max_ms': 353.5} |
 
 ## Timing
 
-- Reply to the citizen after sending an SOS: 6.3 ms (one request)
-- SOS saved to first recommendation: median 66.6 ms, longest 309.1 ms
+- Reply to the citizen after sending an SOS: 6.2 ms (one request)
+- SOS saved to first recommendation: median 65.8 ms, longest 341.7 ms
 - Plans replaced because conditions changed: 58
-- Load test: 20 users, 20 s, 2749 read requests, 0 errors, median 27.0 ms, 95th percentile 146.1 ms, longest 382.0 ms
+- Load test: 20 users, 20 s, 2912 read requests, 0 errors, median 22.0 ms, 95th percentile 120.8 ms, longest 353.5 ms
 
 The server and the test ran on the same machine, so network delay is not included. The agents are rule-based, so there is no language model delay either.
 
@@ -100,14 +100,14 @@ The server and the test ran on the same machine, so network delay is not include
 
 | Time (UTC) | User | Action |
 |---|---|---|
-| 04:44:50.965 | 3 | SOS_SUBMITTED |
-| 04:44:51.032 | system | RECOMMENDATION_CREATED |
-| 04:44:53.193 | system | RECOMMENDATION_REPLACED |
-| 04:44:58.024 | system | RECOMMENDATION_REPLACED |
-| 04:44:58.128 | system | RECOMMENDATION_REPLACED |
-| 04:44:58.281 | system | RECOMMENDATION_REPLACED |
-| 04:44:58.357 | system | RECOMMENDATION_REPLACED |
-| 04:44:58.431 | system | RECOMMENDATION_REPLACED |
-| 04:44:58.489 | 1 | RECOMMENDATION_APPROVED |
-| 04:44:58.489 | 1 | ALERT_ISSUED |
-| 04:44:58.619 | 1 | SOS_RESOLVED |
+| 05:20:57.629 | 3 | SOS_SUBMITTED |
+| 05:20:57.695 | system | RECOMMENDATION_CREATED |
+| 05:20:59.884 | system | RECOMMENDATION_REPLACED |
+| 05:21:04.720 | system | RECOMMENDATION_REPLACED |
+| 05:21:04.817 | system | RECOMMENDATION_REPLACED |
+| 05:21:04.981 | system | RECOMMENDATION_REPLACED |
+| 05:21:05.064 | system | RECOMMENDATION_REPLACED |
+| 05:21:05.142 | system | RECOMMENDATION_REPLACED |
+| 05:21:05.205 | 1 | RECOMMENDATION_APPROVED |
+| 05:21:05.205 | 1 | ALERT_ISSUED |
+| 05:21:05.346 | 1 | SOS_RESOLVED |

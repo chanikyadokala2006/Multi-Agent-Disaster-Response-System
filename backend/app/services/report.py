@@ -68,7 +68,8 @@ def build(db: Session) -> dict:
     free = sum(t["status"] == "AVAILABLE" for t in state["teams"])
     sections = [
         ("Disasters", [f"{z['type'].capitalize()} #{z['id']}{' (test data)' if z['simulated'] else ''}: {z['severity'].lower()} severity, "
-                       f"{strength(z)}radius {z['radius_km']} km." for z in state["zones"]] or ["No active disaster."]),
+                       + (f"{strength(z)}radius {z['radius_km']} km." if z["area_known"] else "danger area not marked yet.")
+                       + ("" if z["confirmed"] else " Found automatically, not confirmed by an official.") for z in state["disasters"]] or ["No active disaster."]),
         ("What matters now", [line["text"] for line in brief] or ["Nothing is waiting for a decision."]),
         ("Requests", [f"{_s(len(waiting), 'request waits', 'requests wait')} for a decision, covering {sum(r.people for r in waiting)} people.",
                       f"{_s(len(sent), 'response is', 'responses are')} on the way, covering {sum(r.people for r in sent)} people.",

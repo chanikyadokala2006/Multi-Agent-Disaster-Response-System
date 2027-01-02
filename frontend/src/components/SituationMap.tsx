@@ -80,7 +80,7 @@ export default function SituationMap({ situation, requests = [], routes = [], se
     // Lettered markers are slow and cover each other when there are hundreds, so then the places become dots
     const many = (situation?.hospitals.length ?? 0) + (situation?.shelters.length ?? 0) + (situation?.teams?.length ?? 0) + requests.length > MANY;
     const marker = (at: Point, letter: string, color: string, title: string, big = false) => (many && !big && letter !== 'X' ? dot(at, color, title, dots.current!) : pin(at, letter, color, title, big));
-    situation?.disasters.forEach((d) => L.circle([d.lat, d.lon], {
+    situation?.disasters.filter((d) => d.area_known).forEach((d) => L.circle([d.lat, d.lon], {
       radius: d.radius_km * 1000, color: ZONES[d.type], fillColor: ZONES[d.type], fillOpacity: 0.22, interactive: false }).addTo(g));
     routes.forEach((r) => {
       L.polyline(r.path, { color: '#0b0f16', weight: 9, opacity: 0.8 }).addTo(g);

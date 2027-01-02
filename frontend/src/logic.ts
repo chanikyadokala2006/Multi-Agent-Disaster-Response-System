@@ -32,7 +32,8 @@ export const inArea = ([lat, lon]: Point, area?: Situation['area']) =>
   !area || (lat >= area[0] && lat <= area[2] && lon >= area[1] && lon <= area[3]);
 
 /** The size of a disaster in the measure that fits its type. */
-export function disasterSize(d: { type: string; water_level_m: number; magnitude: number; radius_km: number }): string {
+export function disasterSize(d: { type: string; water_level_m: number; magnitude: number; radius_km: number; area_known?: boolean }): string {
+  if (d.area_known === false) return 'danger area not marked yet';
   const strength = d.type === 'EARTHQUAKE' ? `magnitude ${d.magnitude}, ` : d.type === 'WILDFIRE' ? '' : `water ${d.water_level_m} m, `;
   return `${strength}${d.radius_km} km around the centre`;
 }

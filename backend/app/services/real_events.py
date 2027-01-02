@@ -37,6 +37,10 @@ SOURCES = {  # name, address
                 "https://www.yovizag.com/cyclone-gulab-wreaks-havoc-in-vizag-light-rainfall-likely-in-next-24-hours/"),
     "lokmat": ("Lokmat Times, 27 September 2021",
                "https://www.lokmattimes.com/national/cyclone-gulab-visakhapatnam-airport-faces-severe-waterlogging/amp"),
+    "gdacs_hudhud": ("GDACS storm track, with wind and rain from the Open-Meteo archive",
+                     "https://www.gdacs.org/report.aspx?eventid=1000103&episodeid=19&eventtype=TC"),
+    "gdacs_gulab": ("GDACS storm track, with wind and rain from the Open-Meteo archive",
+                    "https://www.gdacs.org/report.aspx?eventid=1000834&episodeid=24&eventtype=TC"),
 }
 
 
@@ -78,9 +82,19 @@ def sos(when: str, lat: float, lon: float, kind: str, severity: str, people: int
                     note, source)
 
 
+def checked(when: str, source: str, name: str, lat: float, lon: float, rain: float, gust: float) -> Event:
+    """What the automatic detection would have read at this time. The app judges it with the same rules as live data."""
+    storm = dict(name=name, lat=lat, lon=lon, url=SOURCES[source][1])
+    return real(when, "observe", source, dict(storms=[storm], rain_24h_mm=rain, gust_kmh=gust),
+                "Saved measurements from that day, so this is a test of the rules. The archive is calculated afterwards and can differ from live data.")
+
+
 HOUR = "The source does not give the hour."
 
 HUDHUD = [
+    checked("2014-10-11 05:30", "gdacs_hudhud", "Cyclone Hudhud", 16.0, 85.8, 0, 44.3),
+    checked("2014-10-11 11:30", "gdacs_hudhud", "Cyclone Hudhud", 16.0, 85.2, 0.4, 65.9),
+    checked("2014-10-12 05:30", "gdacs_hudhud", "Cyclone Hudhud", 17.2, 84.2, 24.4, 118.4),
     real("2014-10-12 08:30", "start", "imd_hudhud",
          dict(type="CYCLONE", severity="HIGH", lat=17.70, lon=83.30, radius_km=1.5, water_level_m=0),
          "The centre is where the cyclone crossed the coast. The size of the circle is our estimate: wind damage was city-wide."),
@@ -113,7 +127,7 @@ HUDHUD = [
     news("2014-10-12 16:30", "dh_hudhud", "Cell towers and power lines are down. Some high-rise flats at Hanmanthuvaka have cracks.", HOUR),
     sos("2014-10-12 17:15", 17.7449, 83.2492, "TRAPPED", "HIGH", 4, "Our car is stuck between fallen trees on the highway",
         "Police and rescue teams freed people who were stuck in vehicles on highways.", "wiki"),
-    real("2014-10-12 19:00", "change", "hans", dict(radius_km=1.8, water_level_m=0),
+    real("2014-10-12 19:00", "change", "hans", dict(radius_km=1.8, water_level_m=0, measured=110),
          "Around 19:00 the weather department lowered Hudhud to a severe cyclone, with winds of 100 to 110 km/h. The smaller circle and "
          "the end of the high water are our estimates."),
     sos("2014-10-13 08:00", 17.7357, 83.2925, "SUPPLIES", "LOW", 12, "No drinking water since yesterday, need water and first aid",
@@ -123,17 +137,18 @@ HUDHUD = [
 ]
 
 GULAB = [
-    real("2021-09-26 22:00", "start", "hindu",
-         dict(type="FLOOD", severity="MEDIUM", lat=17.7300, lon=83.2800, radius_km=0.9, water_level_m=0.3),
-         "Kancharapalem and Gnanapuram were flooded during this night. The start time, water depth and size of the circle are our estimates."),
+    checked("2021-09-26 17:30", "gdacs_gulab", "Cyclone Gulab", 18.5, 84.5, 11.0, 32.0),
     news("2021-09-26 22:00", "imd_gulab", "Cyclone Gulab crossed the coast 20 km north of Kalingapatnam between 19:30 and 20:30, "
          "with winds of 75 to 85 km/h."),
     news("2021-09-26 22:10", "toi", "About 9 cm of rain has fallen at Simhachalam so far."),
+    checked("2021-09-26 23:30", "gdacs_gulab", "Cyclone Gulab", 18.3, 83.5, 58.0, 71.3),
     news("2021-09-26 23:45", "hindu", "Almost all parts of Visakhapatnam have lost power.", "The source says late Sunday night."),
     sos("2021-09-27 01:30", 17.7210, 83.2855, "EVACUATION", "MEDIUM", 5, "Rain water is coming into the house",
         "Water entered houses in Gnanapuram.", "hindu"),
-    real("2021-09-27 02:00", "change", "toi", dict(radius_km=1.5, water_level_m=0.6),
-         "The heaviest rain fell from about 01:00 to 05:00. The water depth and size of the circle are our estimates."),
+    checked("2021-09-27 02:00", "gdacs_gulab", "Cyclone Gulab", 18.3, 83.5, 125.7, 76.0),
+    real("2021-09-27 02:10", "start", "hindu",
+         dict(type="FLOOD", severity="MEDIUM", lat=17.7300, lon=83.2800, radius_km=1.5, water_level_m=0.6),
+         "Kancharapalem and Gnanapuram were flooded during this night. The time, water depth and size of the circle are our estimates."),
     sos("2021-09-27 02:30", 17.7245, 83.2938, "MEDICAL", "CRITICAL", 1, "Elderly person cannot breathe, no power and water in the street",
         "Railway New Colony had more than 300 mm of rain in a day.", "yovizag"),
     real("2021-09-27 03:00", "road", "yovizag", dict(lat=17.7690, lon=83.2480, radius_km=0.3, reason="Landslides on the Simhachalam hill road"),

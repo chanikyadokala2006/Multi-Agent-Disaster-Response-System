@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.agents.coordinator import CoordinatorAgent
-from app.agents.specialists import EvacuationAgent, MedicalAgent, RescueAgent, ResourceAgent, nearest, pos, way
+from app.agents.specialists import EvacuationAgent, MedicalAgent, RescueAgent, ResourceAgent, measured_level, nearest, pos, way
 from app.models.tables import (AIReview, Alert, AuditLog, Disaster, Hospital, NewsReport, PublicMessage, Recommendation,
                                RescueTeam, RestockOrder, RoadClosure, SOSRequest, Shelter, User, now)
 from app.services import claims, spatial, supplies
@@ -69,10 +69,11 @@ def shared_state(db: Session, **extra) -> dict:
     """One consistent picture of the situation, given to every agent."""
     rows = {name: [as_dict(r) for r in db.scalars(select(table).order_by(table.id))]
             for name, table in (("hospitals", Hospital), ("shelters", Shelter), ("teams", RescueTeam))}
-    zones = [as_dict(d) for d in db.scalars(select(Disaster).where(Disaster.status == "ACTIVE"))]
+    disasters = [as_dict(d) for d in db.scalars(select(Disaster).where(Disaster.status == "ACTIVE"))]
+    zones = [d for d in disasters if d["area_known"]]
     closures = [as_dict(c) for c in db.scalars(select(RoadClosure).where(RoadClosure.status == "CLOSED"))]
     ordered = {(o.place_type, o.place_id, o.item) for o in db.scalars(select(RestockOrder).where(RestockOrder.status == "ORDERED"))}
-    return {**rows, "zones": zones, "closures": closures, "ordered": ordered, **extra}
+    return {**rows, "disasters": disasters, "zones": zones, "closures": closures, "ordered": ordered, **extra}
 
 
 def pending(db: Session, **where) -> list[Recommendation]:
@@ -308,7 +309,11 @@ def replan(db: Session, reason: str) -> None:
         flooded = {"hospital": spatial.flooded_ids(db, Hospital), "shelter": spatial.flooded_ids(db, Shelter)}
         for sos in dispatched:
             plan_redirect(db, sos, reason, state, flooded)
-    for zone in state["zones"]:
+    for zone in state["disasters"]:
+        # Until an official agrees, the detector sets the severity. Without an area or a measurement there is nothing to rate
+        if not zone["confirmed"] or not (zone["area_known"] or measured_level(zone["type"], zone["measured"])):
+            drop(db, "DISASTER_ASSESSMENT", zone["id"])
+            continue
         mine = [as_dict(s) for s in open_sos if s.disaster_id == zone["id"]]
         found = coordinator.orchestrate("DISASTER_ASSESSMENT", {**state, "disaster": zone, "open_sos": mine})
         advice = found["findings"]["AssessmentAgent"]
@@ -398,7 +403,7 @@ def analyse(session_factory, reason: str) -> None:
 
 def check_news(db: Session, report: NewsReport, state: dict | None = None) -> None:
     disaster = db.get(Disaster, report.disaster_id) if report.disaster_id else None
-    state = {**(state or shared_state(db)), "news": as_dict(report), "disaster": disaster and as_dict(disaster)}
+    state = {**(state or shared_state(db)), "news": as_dict(report), "disaster": as_dict(disaster) if disaster and disaster.area_known else None}
     found = coordinator.orchestrate("NEWS_CHECK", state)["findings"]["NewsAgent"]
     report.verification_status = found.get("status", "UNVERIFIED")
     report.reasons = "; ".join(found.get("reasons", found["gaps"]))
@@ -525,8 +530,8 @@ def decide(db: Session, official: User, rec_id: int, approve: bool, note: str = 
                 closed = plan["flooded_facilities"]
                 strength = {"EARTHQUAKE": f"Magnitude {disaster.magnitude}, affected", "WILDFIRE": "Affected"}.get(
                     disaster.type, f"Water level {disaster.water_level_m} m, affected")
-                alert = Alert(message=f"Official {disaster.type.lower()} alert: severity is now {disaster.severity}. "
-                              f"{strength} radius {disaster.radius_km} km."
+                size = f"{strength} radius {disaster.radius_km} km." if disaster.area_known else "The danger area is not known yet."
+                alert = Alert(message=f"Official {disaster.type.lower()} alert: severity is now {disaster.severity}. {size}"
                               + (f" Do not travel to: {', '.join(closed)}." if closed else ""))
             elif rec.kind == "RESTOCK":
                 for o in plan["orders"]:

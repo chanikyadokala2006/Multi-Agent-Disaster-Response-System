@@ -22,7 +22,7 @@ def play(client, gov, kind):
 
 @pytest.mark.parametrize("kind, i, event", EVENTS, ids=[f"{k}-{i}" for k, i, _ in EVENTS])
 def test_every_event_is_labelled_honestly(kind, i, event):
-    assert event.action in ("start", "another", "change", "road", "news", "sos", "message", "hospital")
+    assert event.action in ("observe", "start", "another", "change", "road", "news", "sos", "message", "hospital")
     if event.real:
         assert event.source, "a real event needs a source"
     else:
@@ -40,7 +40,7 @@ def test_every_event_is_labelled_honestly(kind, i, event):
 @pytest.mark.parametrize("kind", scenario.REAL)
 def test_events_are_in_order_and_start_the_disaster(kind):
     times = [e.when for e in scenario.REAL[kind]]
-    assert times == sorted(times) and scenario.REAL[kind][0].action == "start"
+    assert times == sorted(times) and scenario.REAL[kind][0].action == "observe" and "start" in [e.action for e in scenario.REAL[kind]]
     assert any(e.real for e in scenario.REAL[kind]) and any(not e.real for e in scenario.REAL[kind])
 
 
@@ -57,7 +57,7 @@ def test_a_replay_runs_to_the_end_with_safe_plans(client, gov, plans, kind):
     assert run["status"] == "FINISHED" and len(run["events"]) == run["total_events"] == len(scenario.REAL[kind])
     assert [(e["real"], e["time"]) for e in run["events"]] == [(e.real, e.label()["time"]) for e in scenario.REAL[kind]]
     situation = client.get("/api/situation", headers=gov).json()
-    zones = situation["disasters"]
+    zones = [d for d in situation["disasters"] if d["area_known"]]
     places = {p["name"]: (p["lat"], p["lon"]) for p in situation["hospitals"] + situation["shelters"]}
     requests = {s["id"]: s for s in client.get("/api/sos", headers=gov).json()}
     found = plans()
