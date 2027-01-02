@@ -142,7 +142,7 @@ The app works fully without them. If one fails, it shows a message and keeps usi
 
 | Service | How to use it | Source |
 |---|---|---|
-| Rain forecast | Government, **Disasters and roads**, **Get the latest forecast** | Open-Meteo, no key needed |
+| Rain forecast | Government, **Disasters and roads**, **Check the rain forecast** | Open-Meteo, no key needed |
 | News | Government, **News and alerts**, **Check outside news** | GDACS disaster feed. Set `NEWS_FEEDS` and `NEWS_KEYWORDS` to change it |
 | Real roads | Already included. To update them, run `scripts/download_roads.py` with the Python in `backend/.venv`, then restart | OpenStreetMap, in `backend/data/roads.json` |
 

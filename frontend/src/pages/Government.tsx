@@ -139,22 +139,22 @@ function Disasters({ situation, onDone, extra, closuresExtra }: { situation?: Si
   return (
     <div className="split even">
       <div className="stack">
-      <Panel title="Create a disaster record">
-        <p className="dim">Click the map to set the centre, or the road that is closed.</p>
+      <Panel title="Report a disaster">
+        <p className="dim">Use this when a real disaster happens. Click the map to put the purple X where it is, then fill in the boxes below. "How far" is the distance from the X to the edge of the danger.</p>
         <SituationMap situation={situation} picked={[form.lat, form.lon]} onPick={([lat, lon]) => set({ lat, lon })} />
         <form className="fields" onSubmit={submit}>
-          <Pick label="Type" value={form.type} options={TYPES} onChange={(type) => set({ type })} />
-          <Pick label="Severity" value={form.severity} options={SEVERITIES} onChange={(severity) => set({ severity })} />
-          <NumberField label="Radius (km)" value={form.radius_km} min={0.1} max={20} step={0.1} onChange={(radius_km) => set({ radius_km })} />
+          <Pick label="What happened?" value={form.type} options={TYPES} onChange={(type) => set({ type })} />
+          <Pick label="How serious?" value={form.severity} options={SEVERITIES} onChange={(severity) => set({ severity })} />
+          <NumberField label="How far? (km)" value={form.radius_km} min={0.1} max={20} step={0.1} onChange={(radius_km) => set({ radius_km })} />
           <Strength type={form.type} water={form.water_level_m} magnitude={form.magnitude} onChange={set} />
-          <button className="btn-primary" disabled={busy}>Create disaster</button>
+          <button className="btn-primary wide" disabled={busy}>Report disaster</button>
         </form>
         <ErrorNote text={error} />
       </Panel>
       </div>
       <div className="stack">
-      <Panel title="Active disasters" extra={extra}>
-        {rows.length === 0 && <Empty>No active disaster.</Empty>}
+      <Panel title="Disasters happening now" extra={extra}>
+        {rows.length === 0 && <Empty>None right now. When you report one, it appears here.</Empty>}
         {rows.map((d) => <DisasterEditor key={`${d.id}-${d.severity}-${d.radius_km}-${d.water_level_m}-${d.magnitude}`} disaster={d} onDone={onDone} />)}
       </Panel>
       <Closures rows={situation?.closures ?? []} place={[form.lat, form.lon]} onDone={onDone} extra={closuresExtra} />
@@ -166,9 +166,9 @@ function Disasters({ situation, onDone, extra, closuresExtra }: { situation?: Si
 
 /** Water for floods and cyclones, magnitude for earthquakes, nothing for a fire. */
 function Strength({ type, water, magnitude, onChange }: { type: string; water: number; magnitude: number; onChange: (v: { water_level_m: number } | { magnitude: number }) => void }) {
-  if (type === 'EARTHQUAKE') return <NumberField label="Magnitude" value={magnitude} max={10} step={0.1} onChange={(v) => onChange({ magnitude: v })} />;
+  if (type === 'EARTHQUAKE') return <NumberField label="Earthquake magnitude" value={magnitude} max={10} step={0.1} onChange={(v) => onChange({ magnitude: v })} />;
   if (type === 'WILDFIRE') return null;
-  return <NumberField label="Water level (m)" value={water} max={20} step={0.1} onChange={(v) => onChange({ water_level_m: v })} />;
+  return <NumberField label="Water depth (m)" value={water} max={20} step={0.1} onChange={(v) => onChange({ water_level_m: v })} />;
 }
 
 function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () => void }) {
@@ -180,13 +180,13 @@ function DisasterEditor({ disaster, onDone }: { disaster: Disaster; onDone: () =
   return (
     <div className="stack">
     <form className="fields rec" onSubmit={(e) => { e.preventDefault(); patch({ severity, radius_km: radius, ...strength }); }}>
-      <h3>{words(disaster.type)} #{disaster.id} {disaster.simulated && '(simulation)'}</h3>
-      <Pick label="Severity" value={severity} options={SEVERITIES} onChange={setSeverity} />
-      <NumberField label="Radius (km)" value={radius} min={0.1} max={20} step={0.1} onChange={setRadius} />
+      <h3>{words(disaster.type)} #{disaster.id} {disaster.simulated && '(test)'}</h3>
+      <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
+      <NumberField label="How far? (km)" value={radius} min={0.1} max={20} step={0.1} onChange={setRadius} />
       <Strength type={disaster.type} water={strength.water_level_m} magnitude={strength.magnitude} onChange={(v) => setStrength({ ...strength, ...v })} />
       <div className="row wide">
         <button className="btn-primary" disabled={busy}>Save changes</button>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => patch({ status: 'CLOSED' })}>Close disaster</button>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => patch({ status: 'CLOSED' })}>Mark as over</button>
       </div>
       <ErrorNote text={error} />
     </form>
@@ -218,10 +218,10 @@ function WeatherPanel() {
   const action = useAction();
   return (
     <Panel title="Rain forecast" icon={<CloudRain size={18} color="var(--accent-cyan)" />}>
-      <p>{data ? `${data.rain_24h_mm} mm expected in 24 hours. From ${data.source}, ${new Date(data.fetched_at).toLocaleString()}.` : 'No forecast yet.'}</p>
-      <p className="dim">Real weather for the map area. It affects real disaster records only, never a simulation.</p>
+      <p>{data ? `${data.rain_24h_mm} mm of rain expected in 24 hours. Checked with ${data.source}, ${new Date(data.fetched_at).toLocaleString()}.` : 'Not checked yet.'}</p>
+      <p className="dim">Checks the real weather for this area. If heavy rain is coming, the app rates a flood or cyclone as more serious. Tests are not affected.</p>
       <ErrorNote text={error || action.error} />
-      <button className="btn-secondary" disabled={action.busy} onClick={() => action.run(() => request('/weather/refresh', 'POST')).then(reload)}>Get the latest forecast</button>
+      <button className="btn-secondary" disabled={action.busy} onClick={() => action.run(() => request('/weather/refresh', 'POST')).then(reload)}>Check the rain forecast</button>
     </Panel>
   );
 }

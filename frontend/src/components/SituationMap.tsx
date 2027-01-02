@@ -114,7 +114,7 @@ export default function SituationMap({ situation, requests = [], routes = [], se
         {situation?.teams && <span><b style={{ background: COLORS.team }}>T</b>Rescue team</span>}
         {requests.length > 0 && <span><b style={{ background: COLORS.sos }}>!</b>SOS</span>}
         {!!situation?.closures?.length && <span><b style={{ background: COLORS.closure }}>-</b>Closed road</span>}
-        <span>Coloured circle: danger zone. Dashed line: edge of the covered area. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
+        <span>Coloured circles are danger zones. The app only works inside the dashed line. Grey lines are {roads?.source === 'simulated' ? 'invented roads' : 'real roads'}.</span>
       </p>
       {outside && onPick && <p className="note note-warn" role="alert">{OUTSIDE}</p>}
     </div>
