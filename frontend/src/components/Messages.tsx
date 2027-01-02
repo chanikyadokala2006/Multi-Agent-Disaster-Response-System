@@ -100,13 +100,15 @@ function Draft({ message, situation, onDone }: { message: PublicMessage; situati
         {draft.place && ` Place: ${draft.place.name}.`}{!draft.place && draft.place_words && ` The message says: ${draft.place_words}.`}</p>
       {draft.missing.length > 0 && <p className="note note-warn">The message does not say the {draft.missing.join(' or the ')}. Please check.</p>}
       <SituationMap situation={situation} picked={place} onPick={setPlace} />
-      <form className="fields" onSubmit={send}>
+      <form className="fields fields-three" onSubmit={send}>
         <Pick label="What is wrong?" value={type} options={TYPES} onChange={setType} />
         <Pick label="How serious?" value={severity} options={SEVERITIES} onChange={setSeverity} />
         <NumberField label="People" value={people} min={1} max={50} onChange={setPeople} />
         <button className="btn-danger wide" disabled={busy || !place}>{place ? 'Make this an SOS request' : 'Click the map to set the place'}</button>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss')}>Not a request</button>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss?to_news=true')}>Send to news check</button>
+        <div className="row wide">
+          <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss')}>Not a request</button>
+          <button type="button" className="btn-secondary" disabled={busy} onClick={() => act('dismiss?to_news=true')}>Send to news check</button>
+        </div>
       </form>
       <ErrorNote text={error} />
     </Panel>

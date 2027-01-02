@@ -17,7 +17,7 @@ export function Closures({ rows, place, onDone, extra }: { rows: Closure[]; plac
     <Panel title="Closed roads" icon={<TrafficCone size={18} color="var(--accent-amber)" />} extra={extra}>
       <form className="fields" onSubmit={add}>
         <label className="wide">Why is it closed?<input required value={reason} maxLength={200} placeholder="Fallen tree" onChange={(e) => setReason(e.target.value)} /></label>
-        <button className="btn-primary" disabled={busy || !reason.trim()}>Close the road at the chosen point</button>
+        <button className="btn-primary wide" disabled={busy || !reason.trim()}>Close the road at the chosen point</button>
       </form>
       <p className="dim">Click the road on the map first. Roads within 100 m of the point are closed.</p>
       <ErrorNote text={error} />

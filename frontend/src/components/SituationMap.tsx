@@ -64,7 +64,7 @@ export default function SituationMap({ situation, requests = [], routes = [], se
   useEffect(() => {
     if (!edge || !map.current) return;
     const [south, west, north, east] = edge.split(',').map(Number);
-    const line = L.rectangle([[south, west], [north, east]], { color: '#fbbf24', weight: 2, dashArray: '8 8', fill: false, interactive: false }).addTo(map.current);
+    const line = L.rectangle([[south, west], [north, east]], { className: 'area-edge', weight: 2, dashArray: '8 8', fill: false, interactive: false }).addTo(map.current);
     return () => { line.remove(); };
   }, [edge]);
 
@@ -97,21 +97,23 @@ export default function SituationMap({ situation, requests = [], routes = [], se
   }, [situation, requests, routes, selected, picked]);
 
   const chosen = requests.find((r) => r.id === selected);
-  const [lat, lon] = [chosen?.lat, chosen?.lon];
-  useEffect(() => { // bring the chosen request into view if it lies outside
+  const view = JSON.stringify([...(chosen ? [[chosen.lat, chosen.lon]] : []), ...routes.flatMap((r) => r.path)]);
+  useEffect(() => { // bring the chosen request and its routes into view if they lie outside
     const m = map.current;
-    if (!m || lat === undefined || lon === undefined || m.getBounds().pad(-0.05).contains([lat, lon])) return;
-    m.fitBounds(m.getBounds().extend([lat, lon]).pad(0.03));
-  }, [lat, lon]);
+    const points: Point[] = JSON.parse(view);
+    if (!m || !points.length) return;
+    const needed = L.latLngBounds(points);
+    if (!m.getBounds().pad(-0.03).contains(needed)) m.fitBounds(m.getBounds().extend(needed).pad(0.03));
+  }, [view]);
 
   return (
     <div>
       <div ref={box} className="map" aria-label="Situation map" />
       <p className="legend">
-        <b style={{ background: COLORS.hospital }}>H</b> Hospital <b style={{ background: COLORS.shelter }}>S</b> Shelter{' '}
-        {situation?.teams && <><b style={{ background: COLORS.team }}>T</b> Rescue team </>}
-        {requests.length > 0 && <><b style={{ background: COLORS.sos }}>!</b> SOS </>}
-        {!!situation?.closures?.length && <><b style={{ background: COLORS.closure }}>-</b> Closed road </>}
+        <span><b style={{ background: COLORS.hospital }}>H</b>Hospital</span><span><b style={{ background: COLORS.shelter }}>S</b>Shelter</span>
+        {situation?.teams && <span><b style={{ background: COLORS.team }}>T</b>Rescue team</span>}
+        {requests.length > 0 && <span><b style={{ background: COLORS.sos }}>!</b>SOS</span>}
+        {!!situation?.closures?.length && <span><b style={{ background: COLORS.closure }}>-</b>Closed road</span>}
         <span>Coloured circle: danger zone. Dashed line: edge of the covered area. Grey lines: {roads?.source === 'simulated' ? 'simulated roads' : 'real roads from OpenStreetMap'}.</span>
       </p>
       {outside && onPick && <p className="note note-warn" role="alert">{OUTSIDE}</p>}

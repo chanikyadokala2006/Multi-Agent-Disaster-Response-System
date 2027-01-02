@@ -10,6 +10,16 @@ export const words = (code: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+/** Details that were saved as data, such as {"kind": "SOS_RESPONSE", "disaster_id": null}, as plain text. Empty values are left out. */
+export function readable(details: string): string {
+  let data: unknown;
+  try { data = JSON.parse(details); } catch { return details; }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return details;
+  const text = (v: unknown): string => (Array.isArray(v) ? v.map(text).join(', ') : typeof v === 'object' && v ? JSON.stringify(v) : /^[A-Z]+(_[A-Z]+)*$/.test(String(v)) ? words(String(v)).replace(/\bsos\b/gi, 'SOS') : String(v));
+  return Object.entries(data).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
+    .map(([k, v]) => `${words(k).replace(/\b(id|sos)\b/gi, (w) => w.toUpperCase())}: ${text(v)}`).join('. ');
+}
+
 /** The time, with the day in front when it was not today. */
 export const time = (iso: string) => {
   const at = new Date(iso);
