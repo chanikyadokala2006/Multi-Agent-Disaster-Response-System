@@ -294,7 +294,8 @@ class NewsAgent(Agent):
         (r"\b(flooded|under water|submerged)\b", ("FLOOD", "CYCLONE"), "is flooded", "the flood zone"),
         (r"\b(collapsed|in ruins|destroyed)\b", ("EARTHQUAKE", "CYCLONE"), "is damaged", "the damaged area"),
         (r"\b(on fire|burning|burnt down|burned down|in flames)\b", ("WILDFIRE",), "is on fire", "the fire zone"))
-    OFFICIAL_SOURCES = {"district control room", "state disaster authority", "gdacs.org"}
+    OFFICIAL_SOURCES = {"district control room", "state disaster authority", "gdacs.org",
+                        "india meteorological department"}
 
     def process(self, state):
         text, checks, conflicts = state["news"]["content"], [], []
@@ -321,7 +322,7 @@ class NewsAgent(Agent):
                 full = row["occupancy"] >= row["capacity"]
                 (checks if full else conflicts).append(
                     f"Says {row['name']} is full, records show {row['occupancy']} of {row['capacity']} places used")
-        if state["news"]["source"].lower() in self.OFFICIAL_SOURCES:
+        if state["news"]["source"].lower().split(",")[0] in self.OFFICIAL_SOURCES:
             checks.append("Source is on the official list")
         status = "DISPUTED" if conflicts else "CORROBORATED" if checks else "UNVERIFIED"
         return {"status": status, "claimed_level_m": float(level.group(1)) if level else None,

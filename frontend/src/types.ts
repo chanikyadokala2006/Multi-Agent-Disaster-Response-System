@@ -99,7 +99,7 @@ export interface News { id: number; source: string; content: string; verificatio
 export interface AuditEntry { id: number; who: string; action: string; details: string; timestamp: string }
 export interface Simulation {
   id: number; status: string; scenario: string; total_events: number;
-  events: { id: number; sim_minute: number; description: string }[];
+  events: { id: number; sim_minute: number; description: string; time: string | null; real: boolean; source: string | null; url: string | null; note: string }[];
 }
 
 export type ImportKind = 'hospitals' | 'shelters' | 'teams' | 'disasters' | 'closures' | 'requests' | 'messages' | 'news';

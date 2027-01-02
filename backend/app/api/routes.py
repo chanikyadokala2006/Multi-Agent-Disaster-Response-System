@@ -716,7 +716,7 @@ def audit_trail(db: Db, _: Official, limit: Annotated[int, Query(ge=1, le=1000)]
 
 class StartSimulation(Body):
     seconds_per_step: float = Field(4, ge=0, le=60)
-    scenario: Literal["FLOOD", "EARTHQUAKE", "WILDFIRE"] = "FLOOD"
+    scenario: Literal["HUDHUD_2014", "GULAB_2021", "FLOOD", "EARTHQUAKE", "WILDFIRE"] = "FLOOD"
 
 
 @router.post("/simulations", status_code=201)
@@ -735,4 +735,5 @@ def latest_simulation(db: Db, _: Official):
     if not run:
         return None
     events = listing(db, select(SimulationEvent).where(SimulationEvent.run_id == run.id).order_by(SimulationEvent.id))
+    events = [{**e, **scenario.label(run.scenario, i)} for i, e in enumerate(events)]
     return {**workflow.as_dict(run), "events": events, "total_events": len(scenario.SCENARIOS[run.scenario])}

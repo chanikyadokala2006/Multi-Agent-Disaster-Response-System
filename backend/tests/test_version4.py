@@ -331,7 +331,8 @@ def test_a_patient_in_a_danger_zone_is_not_left_there(client, gov, flood, send_s
 
 def begin(client, gov, events):
     client.post("/api/simulations", json={"seconds_per_step": 0 if events is None else 0.05}, headers=gov)
-    for _ in range(200):
+    give_up = time.monotonic() + 30  # a busy Windows machine needs more than the 2 seconds this takes elsewhere
+    while time.monotonic() < give_up:
         run = client.get("/api/simulations/latest", headers=gov).json()
         if run["status"] != "RUNNING" or len(run["events"]) >= (events or 999):
             return run

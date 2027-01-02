@@ -11,7 +11,7 @@
 | FR-05 Map | Built | Leaflet. Shows disasters, shelters, hospitals, rescue teams and closed roads. |
 | FR-06 Hospital capacity | Built | Beds, ICU, ambulances, medical kits and fuel. |
 | FR-07 Shelter capacity | Built | Places are held on approval, and officials can edit the numbers. |
-| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Uses the rain forecast for real floods and cyclones. |
+| FR-08 Severity assessment | Built | Fixed scoring rules: water for floods and cyclones, magnitude for earthquakes, size for fires. Wind is not counted, so a windy cyclone such as Hudhud is rated too low. Uses the rain forecast for real floods and cyclones. |
 | FR-09 Shelters and routes | Built | Shortest-path search. Uses real OpenStreetMap roads for part of Visakhapatnam. Avoids closed roads. One-way streets are ignored. |
 | FR-10 Resource shortages | Built | Suggests transfers; they happen only after approval. |
 | FR-11 Rescue and medical agents | Built | |
@@ -19,7 +19,7 @@
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
 | FR-15 Approval | Built | The official can approve, change or reject. Several officials share one list. |
-| FR-16 Simulation | Built | Flood, earthquake and wildfire scenarios with saved timelines. It is a testing tool on its own tab, not the main feature. |
+| FR-16 Simulation | Built | Replays of Cyclone Hudhud and the Cyclone Gulab floods, and invented flood, earthquake and wildfire stories, with saved timelines. It is a testing tool on its own tab, not the main feature. |
 | FR-17 Audit trail | Built | |
 
 ## Objectives from the project introduction and the review slides
@@ -32,7 +32,7 @@
 | Turn messages into categorised requests | Built | A triage agent drafts, an official confirms. The rules read English; with an AI key other languages work too. Messages are pasted in, because no SMS or social media service is connected. |
 | Forecast when supplies run out | Built | Water, fuel and medical kits. The resource agent recommends an order below 24 hours. |
 | Officials can review, modify or authorise | Built | **Change this plan** offers only free, safe options. The changed plan still needs approval. |
-| Flood, fire and earthquake scenarios | Built | |
+| Flood, fire and earthquake scenarios | Built | Two more scenarios replay real disasters. Every event is marked real or invented. See `REAL_EVENTS.md`. |
 | Alerts for citizens and field teams | Built | Citizens get alerts. Teams, hospitals and shelters see their orders on the Medical dashboard. |
 | Common Alerting Protocol | Built as a file | CAP 1.2 download for public alerts, always marked Test or Exercise. Nothing is sent. Not checked with an outside validator. |
 | Evaluation measures | Partly | The report shows planning time, decision time, approvals, changes and known gaps. |

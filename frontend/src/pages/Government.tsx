@@ -13,13 +13,13 @@ import Sections from '../components/Sections';
 import ReportPanel from '../components/ReportPanel';
 import SituationMap from '../components/SituationMap';
 import { SupplyList } from '../components/Supplies';
+import TestEvents, { isReal, SCENARIO_NAMES, ScenarioPick, type Scenario } from '../components/TestEvents';
 import { Badge, Empty, ErrorNote, LongList, NumberField, Panel, Pick } from '../components/ui';
 import { words } from '../logic';
 import type { Disaster, ImportKind, NewsRefresh, Recommendation, Severity, Shelter, Simulation, Situation, Sos, Weather } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
-const SCENARIOS = ['FLOOD', 'EARTHQUAKE', 'WILDFIRE'] as const;
 const NONE: Sos[] = [];
 const TABS = ['Decisions', 'Messages', 'Requests', 'Disasters and roads', 'Shelters and supplies', 'News and alerts', 'Import data', 'Report', 'Audit trail', 'Officials', 'Testing'] as const;
 
@@ -68,7 +68,7 @@ export default function Government() {
 function SimulationPanel({ active, onDone }: { active: boolean; onDone: () => void }) {
   const { data: run, error, reload } = useData<Simulation | null>('/simulations/latest');
   const [pace, setPace] = useState(4);
-  const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]>('FLOOD');
+  const [scenario, setScenario] = useState<Scenario>('HUDHUD_2014');
   const action = useAction();
   const running = run?.status === 'RUNNING';
   const [ended, setEnded] = useState('');
@@ -83,21 +83,20 @@ function SimulationPanel({ active, onDone }: { active: boolean; onDone: () => vo
     action.run(() => request('/simulations', 'POST', { seconds_per_step: pace, scenario })).then(reload);
   };
   return (
-    <Panel title="Test scenarios" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{words(run.scenario)}: {words(run.status).toLowerCase()}, {run.events.length} of {run.total_events} events</span>}>
+    <Panel title="Test scenarios" icon={<Waves size={18} color="var(--accent-cyan)" />} extra={run && <span className="dim">{SCENARIO_NAMES[run.scenario as Scenario]}: {words(run.status).toLowerCase()}, {run.events.length} of {run.total_events} events</span>}>
       <form className="row end" onSubmit={start}>
-        <Pick label="Disaster" value={scenario} options={SCENARIOS} onChange={setScenario} />
+        <ScenarioPick value={scenario} onChange={setScenario} />
         <NumberField label="Seconds between events" value={pace} onChange={setPace} max={60} step={0.1} />
         <button className="btn-primary" disabled={running || action.busy}><Play size={16} /> Start test</button>
         {(running || active) && <button type="button" className="btn-danger" disabled={action.busy} onClick={end}>End test</button>}
       </form>
-      <p>Plays an invented one-hour disaster to check that the agents, approvals and alerts work together. Every decision still needs you, on the Decisions page.</p>
+      <p>{isReal(scenario) ? 'Replays a real disaster in Visakhapatnam from weather reports and news. Single calls for help were never published, so those are invented and marked.'
+        : 'Plays an invented one-hour disaster.'} It checks that the agents, approvals and alerts work together. Every decision still needs you, on the Decisions page.</p>
       <p className="dim">The disaster stays after the last event, so that you can finish your decisions. <strong>End test</strong> stops the events and closes the test disaster with every request made for it. Starting and ending put hospital, shelter and team numbers back. The audit trail is kept.</p>
       {ended && <p className="note note-ok" role="status">{ended}</p>}
       <ErrorNote text={error || action.error} />
       {!!run?.events.length && (
-        <ol className="feed" reversed>
-          {[...(run?.events ?? [])].reverse().map((e) => <li key={e.id}><span className="dim">Minute {e.sim_minute}</span> {e.description}</li>)}
-        </ol>
+        <TestEvents events={run.events} />
       )}
     </Panel>
   );
