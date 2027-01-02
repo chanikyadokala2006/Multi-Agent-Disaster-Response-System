@@ -223,7 +223,7 @@ def test_a_database_from_the_first_version_is_upgraded(client, db, gov):
                               ("disasters", "magnitude"), ("sos_requests", "official_choices"), ("hospitals", "kits_per_day"),
                               ("hospitals", "fuel_l"), ("hospitals", "fuel_per_day"), ("hospitals", "counted_at"),
                               ("shelters", "water_l"), ("shelters", "counted_at"), ("hospitals", "start_values"), ("shelters", "start_values"),
-                              ("rescue_teams", "start_values"), ("simulation_runs", "scenario")))):
+                              ("rescue_teams", "start_values"), ("simulation_runs", "scenario"), ("users", "is_admin")))):
             connection.execute(text(statement))
     with TestClient(app):
         assert db.scalar(select(NewsReport.content)) == "kept"

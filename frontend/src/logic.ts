@@ -1,4 +1,4 @@
-import type { AiStatus, Hospital, ImportKind, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
+import type { AiStatus, Claim, Hospital, ImportKind, Plan, Point, Recommendation, Redirect, Role, Shelter, Situation, Sos } from './types';
 
 export const ROLE_TITLES: Record<Role, string> = {
   GOVERNMENT: 'Government', MEDICAL: 'Medical', CITIZEN: 'Citizen', NEWS: 'News',
@@ -63,6 +63,17 @@ export function redirectSteps(r: Redirect): string[] {
 
 /** The same decision keeps its key when the agents replace the plan, so the official does not lose their place. */
 export const recKey = (rec: Recommendation) => `${rec.kind}-${rec.sos_request_id ?? rec.disaster_id ?? 'all'}`;
+
+/** The claim as it stands `passed` seconds after the server sent it, or nothing when its time is over. */
+export function claimNow(rec: Recommendation | undefined, passed: number): Claim | undefined {
+  const left = rec?.claim ? rec.claim.seconds_left - Math.max(0, passed) : 0;
+  return left > 0 ? { ...rec!.claim!, seconds_left: left } : undefined;
+}
+
+/** What to open: the official's own choice, else what they already handle, else the most urgent one that nobody handles. */
+export function toOpen(list: Recommendation[], chosen: string, claimOf: (r: Recommendation) => Claim | undefined): Recommendation | undefined {
+  return list.find((r) => recKey(r) === chosen) ?? list.find((r) => claimOf(r)?.mine) ?? list.find((r) => !claimOf(r)) ?? list[0];
+}
 
 export function recTitle(rec: Recommendation, sos?: Sos): string {
   if (rec.kind === 'REDIRECT') return `SOS #${rec.sos_request_id}: new route or place needed`;

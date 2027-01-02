@@ -14,8 +14,8 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models.tables import (Alert, AuditLog, Disaster, Hospital, NewsReport, Recommendation, RescueTeam,
                                RestockOrder, RoadClosure, SOSRequest, Shelter, SimulationEvent, SimulationRun, User, now)
-from app.security import check_password, close_session, hash_password, open_session, user_for_token
-from app.services import ai_review, cap, external, importer, messages, report, scenario, spatial, supplies, whatif, workflow
+from app.security import check_password, close_session, hash_password, open_session, remove_access, user_for_token
+from app.services import ai_review, cap, claims, external, importer, messages, report, scenario, spatial, supplies, whatif, workflow
 from app.services.geo import AREA, OUTSIDE, ROADS, closed_links, in_area
 from app.services.realtime import hub
 
@@ -54,6 +54,15 @@ def role(*allowed: str):
 
 AnyUser = Annotated[User, Depends(current_user)]
 Official = role("GOVERNMENT")
+
+
+def admin_only(user: Official) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "Only an admin can do this")
+    return user
+
+
+Admin = Annotated[User, Depends(admin_only)]
 Medic = role("MEDICAL")
 Citizen = role("CITIZEN")
 
@@ -117,7 +126,7 @@ class Register(Login):
 def signed_in(db: Session, user: User) -> dict:
     token = open_session(db, user)
     db.commit()
-    return {"token": token, "name": user.name, "role": user.role}
+    return {"token": token, "name": user.name, "role": user.role, "admin": user.is_admin}
 
 
 @router.post("/auth/login")
@@ -147,9 +156,57 @@ def register(body: Register, db: Db):
 
 
 @router.post("/auth/logout", status_code=204)
-def logout(db: Db, _: AnyUser, token: Annotated[str, Depends(get_token)]):
+def logout(db: Db, user: AnyUser, token: Annotated[str, Depends(get_token)]):
     close_session(db, token)
     db.commit()
+    if user.role == "GOVERNMENT":
+        put_back(user)
+
+
+# ---------- officials ----------
+
+@router.get("/officials")
+def officials(db: Db, _: Admin):
+    rows = db.scalars(select(User).where(User.role == "GOVERNMENT", User.password_hash != "!").order_by(User.id))
+    return [{"id": u.id, "name": u.name, "email": u.email, "admin": u.is_admin} for u in rows]
+
+
+@router.post("/officials", status_code=201)
+def add_official(body: Register, db: Db, admin: Admin):
+    """The admin tells the new official their first password. An account whose access was removed is opened again."""
+    email = body.email.lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user and not (user.role == "GOVERNMENT" and user.password_hash == "!"):
+        raise HTTPException(409, "This email is already registered")
+    if not user:
+        user = User(email=email, role="GOVERNMENT")
+        db.add(user)
+    user.name, user.password_hash = body.name, hash_password(body.password)
+    try:
+        db.flush()
+    except IntegrityError:
+        raise HTTPException(409, "This email is already registered") from None
+    workflow.audit(db, "OFFICIAL_ADDED", {"user_id": user.id, "name": user.name}, admin)
+    db.commit()
+    return {"id": user.id}
+
+
+@router.delete("/officials/{user_id}", status_code=204)
+def remove_official(user_id: RowId, db: Db, admin: Admin):
+    user = db.get(User, user_id)
+    if not user or user.role != "GOVERNMENT" or user.password_hash == "!":
+        raise HTTPException(404, "Official not found")
+    if user.id == admin.id:
+        raise HTTPException(409, "You cannot remove your own access")
+    remove_access(db, user)
+    workflow.audit(db, "OFFICIAL_REMOVED", {"user_id": user.id, "name": user.name}, admin)
+    db.commit()
+    put_back(user)
+
+
+def put_back(user: User) -> None:
+    claims.release(user.id)
+    hub.publish("recommendations", workflow.GOV)
 
 
 # ---------- shared map data ----------
@@ -556,12 +613,23 @@ def ask_agents(body: Question, _: Official):
 
 
 @router.get("/recommendations")
-def recommendations(db: Db, _: Official, status: Literal["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"] = "PENDING"):
-    rows = listing(db, select(Recommendation).where(Recommendation.status == status)
-                   .order_by(Recommendation.id.desc()).limit(1000 if status == "PENDING" else 200))
-    for row in rows:
-        row["content"] = json.loads(row["content"])
+def recommendations(db: Db, user: Official, status: Literal["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"] = "PENDING"):
+    found_rows = db.scalars(select(Recommendation).where(Recommendation.status == status)
+                            .order_by(Recommendation.id.desc()).limit(1000 if status == "PENDING" else 200))
+    rows = [{**workflow.as_dict(r), "content": json.loads(r.content),
+             "claim": claims.shown(claims.key(r), user) if status == "PENDING" else None} for r in found_rows]
     return sorted(rows, key=lambda r: -r["content"].get("score", 0)) if status == "PENDING" else rows
+
+
+@router.post("/recommendations/{rec_id}/claim", status_code=204)
+def claim(rec_id: RowId, db: Db, user: Official):
+    """Nobody else can decide on it for two minutes. Calling it again starts the time again."""
+    workflow.claim(db, user, rec_id)
+
+
+@router.delete("/claim", status_code=204)
+def release_claim(user: Official):
+    put_back(user)
 
 
 @router.get("/recommendations/{rec_id}/agents")

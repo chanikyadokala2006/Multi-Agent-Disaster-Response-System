@@ -18,7 +18,7 @@
 | FR-12 News checking | Partly | Pattern rules check water level, magnitude, flooded, collapsed, on fire and full claims. With a key, an AI agent also reads the report. It cannot overturn a conflict that the rules found. Reads public feeds. |
 | FR-13 Coordinator | Built | LangGraph, agents run in parallel. |
 | FR-14 Real-time updates | Built | WebSockets. |
-| FR-15 Approval | Built | The official can approve, change or reject. |
+| FR-15 Approval | Built | The official can approve, change or reject. Several officials share one list. |
 | FR-16 Simulation | Built | Flood, earthquake and wildfire scenarios with saved timelines. It is a testing tool on its own tab, not the main feature. |
 | FR-17 Audit trail | Built | |
 
@@ -57,6 +57,8 @@
 16. **Covered area.** Requests are accepted inside a box of about 27 by 34 km around Visakhapatnam, shown as a dashed line. Hospitals, shelters and roads outside it are unknown to the app, so a plan there would be wrong.
 17. **Data from files.** A file is checked as a whole and saved in one step, or not at all. Rows with problems are left out only if the official ticks that. Missing numbers become 0 with a warning, never an invented value. All hospitals, shelters or teams cannot be replaced while a team is on its way. A test scenario puts imported places back to the numbers in their file.
 18. **Many places.** With more than 25 suitable places, the agents compare routes to the 25 nearest in a straight line. The AI agents see the 12 nearest.
+19. **Several officials.** One official would become the bottleneck, so officials share one list and claim requests. Splitting the requests equally or by area was not chosen, because requests get stuck when one official is away or one area is hit hardest. A claim lasts two minutes, which is a guess. It is a short hold in memory and is not in the audit trail; the decision itself is, with the official's name. A page that only stands open claims nothing. A request that nobody has claimed can still be decided directly.
+20. **Admin.** Chapter 3 has no admin role, so the admin is a government official with one extra right. Removing access keeps the account, because past decisions point to it. There is no page for changing a password yet.
 
 ## Differences from Chapter 3
 

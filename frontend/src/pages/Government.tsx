@@ -1,6 +1,6 @@
 import { AlertOctagon, CloudRain, Play, Waves } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { request, useAction, useData } from '../api';
+import { loadSession, request, useAction, useData } from '../api';
 import Alerts from '../components/Alerts';
 import DecisionDesk from '../components/DecisionDesk';
 import { Closures, WhatIfPanel } from '../components/DisasterTools';
@@ -8,6 +8,7 @@ import ImportPanel, { FromFile } from '../components/ImportPanel';
 import LogFeed from '../components/LogFeed';
 import Messages from '../components/Messages';
 import NewsList from '../components/NewsList';
+import Officials from '../components/Officials';
 import ReportPanel from '../components/ReportPanel';
 import SituationMap from '../components/SituationMap';
 import { SupplyList } from '../components/Supplies';
@@ -19,7 +20,7 @@ const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['FLOOD', 'CYCLONE', 'EARTHQUAKE', 'WILDFIRE'] as const;
 const SCENARIOS = ['FLOOD', 'EARTHQUAKE', 'WILDFIRE'] as const;
 const NONE: Sos[] = [];
-const TABS = ['Decisions', 'Messages', 'Requests', 'Disasters and roads', 'Shelters and supplies', 'News and alerts', 'Import data', 'Report', 'Audit trail', 'Testing'] as const;
+const TABS = ['Decisions', 'Messages', 'Requests', 'Disasters and roads', 'Shelters and supplies', 'News and alerts', 'Import data', 'Report', 'Audit trail', 'Officials', 'Testing'] as const;
 
 export default function Government() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Decisions');
@@ -29,12 +30,13 @@ export default function Government() {
   const sos = useData<Sos[]>('/sos');
   const recs = useData<Recommendation[]>('/recommendations');
   const refresh = () => { situation.reload(); sos.reload(); recs.reload(); };
+  const tabs = TABS.filter((t) => t !== 'Officials' || loadSession()?.admin);
   const testing = situation.data?.disasters.some((d) => d.simulated);
 
   return (
     <>
       <nav className="tabs" aria-label="Government sections">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t} className={t === 'Testing' ? 'tab tab-aside' : 'tab'} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
         ))}
         {testing && <span className="gap-mark">Test scenario active</span>}
@@ -56,6 +58,7 @@ export default function Government() {
       {tab === 'Report' && <ReportPanel />}
       {tab === 'News and alerts' && <div className="split even"><div className="stack"><OutsideNews /><AddNews extra={fromFile('news')} /><NewsList canJudge /></div><Alerts canExport /></div>}
       {tab === 'Audit trail' && <LogFeed />}
+      {tab === 'Officials' && <Officials />}
       {tab === 'Testing' && <SimulationPanel active={!!testing} onDone={refresh} />}
     </>
   );

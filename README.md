@@ -70,6 +70,16 @@ Groq's free plan allowed 100 calls a day for each model in December 2026. The ap
 
 The text of each request and public message goes to the AI service. Names, exact locations, e-mail addresses and phone numbers are left out, but a name typed inside the message would be sent. Use invented requests only.
 
+## Share the work between officials
+
+Every official sees every request, the most urgent first. Opening one marks it, for example **Being handled by Ravi**, and nobody else can decide on it for two minutes.
+
+- After a decision, the next free request opens and is marked for you.
+- Press **I need more time** to start the two minutes again, or **Put it back** to leave it to someone else. Opening another request also puts the last one back.
+- With no decision in two minutes, the request is free for everyone again.
+
+To add an official, log in as `government@demo.local`, which is the admin, and open **Officials**. Give each person their own account, because the marks follow the account. The other person must open the app from the same server. To try it on one computer, log in as the second official in another browser tab.
+
 ## Use your own data
 
 Log in as Government and open **Import data**. You can add hospitals, shelters, rescue teams, SOS requests, public messages, news reports, disasters and closed roads from a file.
@@ -116,6 +126,7 @@ With an AI key, the text of imported requests, messages and news also goes to th
 | News and alerts | Check news claims, and download public alerts in the standard CAP format |
 | Import data | Add many rows from a file, or bring the sample data back |
 | Report | A one-page situation report to print or save |
+| Officials | For the admin only: add officials and remove their access |
 | Medical dashboard | Approved orders for teams and hospitals, hospital numbers, supplies |
 | Citizen dashboard | Send an SOS, find a shelter, follow the request and the planned route |
 
@@ -237,6 +248,7 @@ The flood test takes about a minute and writes `results/flood_test.md`. GitHub a
 | `backend/app/agents` | The AI team (`reasoning.py`), the AI client (`llm.py`), and the rules and tools (`specialists.py`, `coordinator.py`) |
 | `backend/app/services/ai_review.py` | Runs the AI team in the background and checks its choices |
 | `backend/app/services/workflow.py` | Planning, approval, alerts and the audit trail |
+| `backend/app/services/claims.py` | Which official is handling which request |
 | `backend/app/services/external.py` | Weather and news services |
 | `backend/migrations` | Database changes, applied at startup |
 | `backend/app/services/scenario.py` | The three test scenarios and starting data |

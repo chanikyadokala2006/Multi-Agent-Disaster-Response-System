@@ -32,6 +32,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(200), unique=True)
     password_hash: Mapped[str] = mapped_column(String(300))
     role: Mapped[str] = mapped_column(String(20))
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default=false())  # GUESS: an official who can add officials
 
 
 class LoginSession(Base):  # GUESS: stored sessions, so logout really ends access

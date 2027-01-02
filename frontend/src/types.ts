@@ -2,7 +2,10 @@ export type Role = 'GOVERNMENT' | 'MEDICAL' | 'CITIZEN' | 'NEWS';
 export type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type Point = [number, number];
 
-export interface Session { token: string; name: string; role: Role }
+export interface Session { token: string; name: string; role: Role; admin?: boolean }
+export interface Official { id: number; name: string; email: string; admin: boolean }
+/** An official is handling this decision. It goes back to the list when the time is over. */
+export interface Claim { name: string; mine: boolean; seconds_left: number }
 export interface Disaster {
   id: number; type: string; severity: Severity; lat: number; lon: number; status: string;
   radius_km: number; water_level_m: number; magnitude: number; simulated: boolean;
@@ -84,7 +87,7 @@ export interface Overview {
 export interface Weather { rain_24h_mm: number; source: string; fetched_at: string }
 export interface NewsRefresh { items_read: number; added: number; keywords: string[]; failed: string[] }
 export interface RoadMap { source: string; lines: [Point, Point][] }
-interface RecBase { id: number; sos_request_id: number | null; disaster_id: number | null; status: string; created_at: string }
+interface RecBase { id: number; sos_request_id: number | null; disaster_id: number | null; status: string; created_at: string; claim?: Claim | null }
 export type Recommendation = RecBase & (
   | { kind: 'SOS_RESPONSE'; content: Plan }
   | { kind: 'REDIRECT'; content: Redirect }

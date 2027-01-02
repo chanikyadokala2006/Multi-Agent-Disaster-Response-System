@@ -15,6 +15,7 @@ from app.api import limits
 from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.main import app
+from app.services import claims
 
 
 @pytest.fixture
@@ -23,6 +24,7 @@ def client():
     with engine.begin() as connection:
         connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
     limits._failures.clear()
+    claims._claims.clear()
     with TestClient(app) as c:
         yield c
 
@@ -44,6 +46,14 @@ def as_role(client):
 @pytest.fixture
 def gov(as_role):
     return as_role("government")
+
+
+@pytest.fixture
+def ravi(client, gov):
+    """A second official, added by the admin."""
+    login = {"email": "ravi@example.com", "password": "longenough"}
+    assert client.post("/api/officials", json={"name": "Ravi", **login}, headers=gov).status_code == 201
+    return {"Authorization": "Bearer " + client.post("/api/auth/login", json=login).json()["token"]}
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ from app.agents.coordinator import CoordinatorAgent
 from app.agents.specialists import EvacuationAgent, MedicalAgent, RescueAgent, ResourceAgent, nearest, pos, way
 from app.models.tables import (AIReview, Alert, AuditLog, Disaster, Hospital, NewsReport, PublicMessage, Recommendation,
                                RescueTeam, RestockOrder, RoadClosure, SOSRequest, Shelter, User, now)
-from app.services import spatial, supplies
+from app.services import claims, spatial, supplies
 from app.services.geo import crosses, km
 from app.services.realtime import hub
 
@@ -29,6 +29,24 @@ GOV = {"GOVERNMENT"}
 
 class Conflict(Exception):
     """The request clashes with the current state. The message is shown to the user."""
+
+
+def only_mine(official: User, rec: Recommendation) -> None:
+    if name := claims.other(claims.key(rec), official):
+        raise Conflict(f"{name} is handling this now. Please take another one.")
+
+
+def claim(db: Session, official: User, rec_id: int) -> None:
+    """Mark a decision as being handled by this official. Nobody else can decide on it for two minutes."""
+    rec = db.get(Recommendation, rec_id)
+    if not rec or rec.status == "INPUT":
+        raise LookupError("Recommendation not found")
+    # The agents may have just replaced the plan. The decision is still the same one, so look for its latest plan.
+    if not pending(db, kind=rec.kind, sos_request_id=rec.sos_request_id, disaster_id=rec.disaster_id):
+        raise Conflict("This is already decided or no longer needed.")
+    if name := claims.take(claims.key(rec), official):
+        raise Conflict(f"{name} is handling this now. Please take another one.")
+    hub.publish("recommendations", GOV)
 
 
 def in_utc(value):
@@ -167,6 +185,7 @@ def change_plan(db: Session, official: User, rec_id: int, wanted: dict[str, int]
     """An official picks another team or place. The same safety rules apply, and the plan still needs approval."""
     with LOCK:
         sos, plan = _open_plan(db, rec_id)
+        only_mine(official, db.get(Recommendation, rec_id))
         allowed = options(db, rec_id)
         choices = json.loads(sos.official_choices)
         for part, row_id in wanted.items():
@@ -185,6 +204,7 @@ def change_plan(db: Session, official: User, rec_id: int, wanted: dict[str, int]
                                    "instead_of": {part: plan[part] and plan[part]["id"] for part in wanted}}, official)
         replan(db, "An official changed the plan")
         db.commit()
+        claims.take(claims.key(db.get(Recommendation, rec_id)), official)  # they need time to read the new plan
         latest = pending(db, kind="SOS_RESPONSE", sos_request_id=sos.id)[-1]
         result = {"id": latest.id}
     hub.publish("recommendations", GOV)
@@ -484,6 +504,7 @@ def decide(db: Session, official: User, rec_id: int, approve: bool, note: str = 
             raise LookupError("Recommendation not found")
         if rec.status != "PENDING":
             raise Conflict(f"This recommendation is already {rec.status.lower()}. Please review the latest one.")
+        only_mine(official, rec)
         plan = json.loads(rec.content)
         if approve and plan["gaps"] and not accept_gaps:
             raise Conflict("This plan has unmet needs. Confirm that you accept them: " + "; ".join(plan["gaps"]))
@@ -532,6 +553,7 @@ def decide(db: Session, official: User, rec_id: int, approve: bool, note: str = 
             db.commit()
             raise
         # The decision is already saved; a failure here must not undo or hide it.
+        claims.finish(claims.key(rec))
         result = {"id": rec_id, "status": rec.status, "alert_id": alert and alert.id}
         try:
             replan(db, f"Recommendation {rec_id} was {rec.status.lower()}")

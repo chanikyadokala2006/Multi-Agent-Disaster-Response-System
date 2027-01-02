@@ -102,7 +102,8 @@ SCENARIOS = {"FLOOD": FLOOD_TIMELINE, "EARTHQUAKE": EARTHQUAKE_TIMELINE, "WILDFI
 def seed(db: Session) -> None:
     if not db.scalar(select(User.id).limit(1)):
         for name, email, role in ACCOUNTS:
-            db.add(User(name=name, email=email, role=role, password_hash=hash_password(settings.DEMO_PASSWORD)))
+            db.add(User(name=name, email=email, role=role, password_hash=hash_password(settings.DEMO_PASSWORD),
+                        is_admin=role == "GOVERNMENT"))
         db.add(User(name="Simulated citizens", email=SIM_EMAIL, role="CITIZEN", password_hash="!"))
     if not db.scalar(select(User.id).where(User.email == messages.SENDER_EMAIL)):
         db.add(User(name="Public messages", email=messages.SENDER_EMAIL, role="CITIZEN", password_hash="!"))
